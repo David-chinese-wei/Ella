@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { jsonResponse, isPathInside, readJsonBody } from '../utils.js'
 import { paths } from '../../paths.js'
-import { getActiveWorkspace } from '../../workspaces.js'
+import { getEffectiveWorkspaceCwd } from '../../workspaces.js'
 
 const MAX_BODY_BYTES = 8 * 1024
 const MAX_VIEWER_TEXT_BYTES = 8 * 1024 * 1024
@@ -14,16 +14,14 @@ const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i
 const TEXT_EXT_RE = /\.(md|markdown|mdown|mkd|mdx|txt|json|jsonl|ya?ml|toml|xml|html?|css|scss|less|js|mjs|cjs|ts|tsx|jsx|py|java|c|cc|cpp|h|hpp|cs|go|rs|rb|php|swift|kt|kts|sql|sh|bash|ps1|bat|cmd|vue|svelte|csv|log|ini|conf|env|gitignore|dockerfile)$/i
 
 function resolveAllowedRoots() {
-  // AI 工具写文件的落点不止 sandbox/：data/（用户数据）、sandbox/、项目根（music/ 等）
-  // 以及当前激活工作空间的目录都可能。文件查看器与卡片「打开」必须能访问这些文件，
-  // 同时仍拒绝 /etc 等越界路径。
+  // 当前激活任务/工作空间目录优先，其次是 sandbox、用户数据目录与只读资源目录。
   let workspaceCwd = ''
-  try { workspaceCwd = String(getActiveWorkspace()?.cwd || '').trim() } catch {}
+  try { workspaceCwd = String(getEffectiveWorkspaceCwd() || '').trim() } catch {}
   const roots = [
+    workspaceCwd,
     paths.sandboxDir,
     paths.userDir,
     paths.resourcesDir,
-    workspaceCwd,
   ].filter(Boolean).map(p => path.resolve(p))
   return [...new Set(roots)]
 }
@@ -91,7 +89,7 @@ function openWithSystem(filePath) {
 function resolveViewerDirectory(rawPath = '') {
   let input = String(rawPath || '').trim()
   if (!input) {
-    try { input = String(getActiveWorkspace()?.cwd || '').trim() } catch {}
+    try { input = String(getEffectiveWorkspaceCwd() || '').trim() } catch {}
   }
   if (!input) input = paths.sandboxDir
   const roots = resolveAllowedRoots()

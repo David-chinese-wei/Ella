@@ -423,7 +423,7 @@
       const res = await fetch('/workspaces', { cache: 'no-store' })
       const d = await res.json()
       if (!d?.ok) return
-      const key = `${d.activeId || d.active?.id || 0}|${d.active?.cwd || ''}|${d.activeTaskId || 0}`
+      const key = `${d.activeId || d.active?.id || 0}|${d.activeTaskId || 0}|${d.effectiveCwd || ''}`
       if (!force && key === lastWorkspaceKey) return
       const changed = lastWorkspaceKey && key !== lastWorkspaceKey
       lastWorkspaceKey = key

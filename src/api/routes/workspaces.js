@@ -3,6 +3,7 @@ import {
   listWorkspaces,
   getActiveWorkspace,
   getActiveWorkspaceId,
+  getEffectiveWorkspaceCwd,
   setActiveWorkspaceId,
   createWorkspace,
   updateWorkspace,
@@ -14,6 +15,7 @@ import {
   setActiveTaskId,
   createTask,
   renameTask,
+  updateTask,
   deleteTask,
 } from '../../workspaces.js'
 
@@ -32,19 +34,20 @@ export async function handleWorkspaceRoutes(req, res, url) {
         active: getActiveWorkspace(),
         activeTaskId: getActiveTaskId(),
         activeTask: getActiveTask(),
+        effectiveCwd: getEffectiveWorkspaceCwd(),
       })
     }
 
     // GET /workspaces/active —— 当前激活空间
     if (req.method === 'GET' && pathname === '/workspaces/active') {
-      return jsonResponse(res, 200, { ok: true, active: getActiveWorkspace(), activeId: getActiveWorkspaceId() })
+      return jsonResponse(res, 200, { ok: true, active: getActiveWorkspace(), activeId: getActiveWorkspaceId(), effectiveCwd: getEffectiveWorkspaceCwd() })
     }
 
     // POST /workspaces/activate —— 切换空间（每个任务独立上下文）
     if (req.method === 'POST' && pathname === '/workspaces/activate') {
       const body = await readJsonBody(req)
       const id = setActiveWorkspaceId(body?.id)
-      return jsonResponse(res, 200, { ok: true, activeId: id, active: getActiveWorkspace() })
+      return jsonResponse(res, 200, { ok: true, activeId: id, active: getActiveWorkspace(), effectiveCwd: getEffectiveWorkspaceCwd() })
     }
 
     // POST /workspaces —— 新建空间（选文件夹即开工作区）
@@ -63,7 +66,9 @@ export async function handleWorkspaceRoutes(req, res, url) {
         return jsonResponse(res, 200, { ok: true, reused: true, workspace: dup })
       }
       const ws = createWorkspace({ name: body?.name, cwd: check.cwd })
-      return jsonResponse(res, 200, { ok: true, workspace: ws })
+      // 新建即激活，避免前端二次请求失败时仍停留在 C 盘默认空间。
+      setActiveWorkspaceId(ws.id)
+      return jsonResponse(res, 200, { ok: true, workspace: ws, activeId: ws.id, effectiveCwd: getEffectiveWorkspaceCwd() })
     }
 
     // POST /workspaces/update —— 改名 / 改目录
@@ -108,7 +113,7 @@ export async function handleWorkspaceRoutes(req, res, url) {
     if (req.method === 'POST' && pathname === '/tasks/activate') {
       const body = await readJsonBody(req)
       const id = setActiveTaskId(body?.id)
-      return jsonResponse(res, 200, { ok: true, activeTaskId: id, activeTask: getActiveTask() })
+      return jsonResponse(res, 200, { ok: true, activeTaskId: id, activeTask: getActiveTask(), activeId: getActiveWorkspaceId(), effectiveCwd: getEffectiveWorkspaceCwd() })
     }
 
     // POST /tasks —— 新建任务
@@ -125,6 +130,20 @@ export async function handleWorkspaceRoutes(req, res, url) {
       return task
         ? jsonResponse(res, 200, { ok: true, task })
         : jsonResponse(res, 400, { ok: false, error: '任务名不能为空' })
+    }
+
+    // POST /tasks/update —— 重命名任务 / 设置任务独立工作目录
+    if (req.method === 'POST' && pathname === '/tasks/update') {
+      const body = await readJsonBody(req)
+      if (body?.cwd) {
+        const check = validateCwd(body.cwd)
+        if (!check.ok) return jsonResponse(res, 400, { ok: false, error: check.error })
+        body.cwd = check.cwd
+      }
+      const task = updateTask(body?.id, { name: body?.name, cwd: body?.cwd })
+      if (!task) return jsonResponse(res, 404, { ok: false, error: '任务不存在' })
+      if (task.error) return jsonResponse(res, 400, { ok: false, error: task.error })
+      return jsonResponse(res, 200, { ok: true, task, effectiveCwd: getEffectiveWorkspaceCwd() })
     }
 
     // POST /tasks/delete —— 删除任务（对话回归该空间默认任务）

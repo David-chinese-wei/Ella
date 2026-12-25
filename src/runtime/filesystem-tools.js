@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import nodeFs from 'node:fs'
 import path from 'node:path'
 import { throwIfAborted } from '../capabilities/abort-utils.js'
 
@@ -23,10 +24,8 @@ export function createFilesystemTools({
     return crypto.createHash('sha256').update(String(content), 'utf8').digest('hex')
   }
 
-  // 工作空间 cwd 回退：相对路径在 sandbox 找不到时，尝试在当前激活 workspace
-  // 的工作目录下解析，让"把 workspace 指向本机项目目录"真正作用于文件工具。
-  // 默认用动态 import 懒加载 workspaces.js，避免顶层循环依赖；调用方可注入
-  // getWorkspaceCwd 以便测试或自定义。
+  // 工作空间 cwd 解析：统一走 workspaces.getEffectiveWorkspaceCwd()（任务 cwd > 空间 cwd > sandbox），
+  // 调用方可注入 getWorkspaceCwd 以便测试或自定义。
   let workspaceModulePromise = null
   async function loadWorkspaceCwd() {
     if (typeof getWorkspaceCwd === 'function') {
@@ -35,8 +34,7 @@ export function createFilesystemTools({
     try {
       if (!workspaceModulePromise) workspaceModulePromise = import('../workspaces.js')
       const mod = await workspaceModulePromise
-      const ws = typeof mod.getActiveWorkspace === 'function' ? mod.getActiveWorkspace() : null
-      return String(ws?.cwd || '').trim()
+      return typeof mod.getEffectiveWorkspaceCwd === 'function' ? String(mod.getEffectiveWorkspaceCwd() || '').trim() : ''
     } catch {
       workspaceModulePromise = null
       return ''
@@ -53,26 +51,26 @@ export function createFilesystemTools({
     const resolvedCwd = cwd
       ? (path.isAbsolute(cwd) ? cwd : path.resolve(SANDBOX_ROOT, cwd))
       : ''
-    const hasWorkspace = !!resolvedCwd && fs.existsSync(resolvedCwd)
+    const hasWorkspace = !!resolvedCwd && nodeFs.existsSync(resolvedCwd)
     const inWorkspace = (p) => !!hasWorkspace && (p === resolvedCwd || p.startsWith(resolvedCwd + path.sep))
 
-    // 用户显式选择的工作空间目录视为可信落点：即使 fileSandbox 开启，
-    // 也允许 AI 在该目录内读写绝对路径，否则 AI 无法真正操作当前工作区。
+    // 用户显式选择的任务/工作空间目录视为可信落点：即使 fileSandbox 开启，
+    // 也允许 AI 在该目录内读写，否则 AI 无法真正操作当前工作区。
     if (path.isAbsolute(normalized)) {
       if (inWorkspace(normalized)) return normalized
       return useSandbox()
     }
-    if (fs.existsSync(sandboxCandidate)) return useSandbox()
     if (!hasWorkspace) return useSandbox()
 
+    // 关键：激活了工作空间后，相对路径优先当前工作空间（用户选的 E 盘），
+    // sandbox 仅作为回退；否则 sandbox 里的同名文件（如 README.md）会永远抢先命中 C 盘。
     const workspaceCandidate = path.resolve(resolvedCwd, normalized)
-    if (inWorkspace(workspaceCandidate)) return workspaceCandidate
-    try {
-      assertInSandbox(workspaceCandidate)
-    } catch {
-      return useSandbox()
+    if (inWorkspace(workspaceCandidate) && (nodeFs.existsSync(workspaceCandidate) || !nodeFs.existsSync(sandboxCandidate))) {
+      return workspaceCandidate
     }
-    return workspaceCandidate
+    if (nodeFs.existsSync(sandboxCandidate)) return useSandbox()
+    if (inWorkspace(workspaceCandidate)) return workspaceCandidate
+    return useSandbox()
   }
 
   function fileError(tool, pathValue, code, error, extra = {}) {

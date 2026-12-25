@@ -26,6 +26,7 @@ import { findCapabilitiesByQuery } from './capability-registry.js'
 import { throwIfAborted } from './abort-utils.js'
 import { execUISet } from './tools/scene.js'
 import { SANDBOX_ROOT } from './sandbox.js'
+import { getEffectiveWorkspaceCwd } from '../workspaces.js'
 import { sceneStore } from '../scene/scene-store.js'
 import { sceneClientCount } from '../scene/scene-server.js'
 import { evaluateToolPolicy } from './tool-policy.js'
@@ -117,10 +118,15 @@ function addComparablePath(out, filePath = '') {
   } catch {}
 }
 
+function effectiveWorkspaceRoot() {
+  try { return getEffectiveWorkspaceCwd() || SANDBOX_ROOT } catch { return SANDBOX_ROOT }
+}
+
 function resolveShellCwd(args = {}) {
+  const base = effectiveWorkspaceRoot()
   const raw = String(args?.cwd || '').trim()
-  if (!raw) return SANDBOX_ROOT
-  return path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(SANDBOX_ROOT, raw)
+  if (!raw) return base
+  return path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(base, raw)
 }
 
 function cleanOpenPathToken(value = '') {
@@ -1124,7 +1130,7 @@ function execSendFile({ path: rawPath = '', caption = '' } = {}) {
   if (/^file:\/\//i.test(resolved)) {
     try { resolved = fileURLToPath(resolved) } catch (_) { return toolJson({ ok: false, error: '无效的 file:// 路径' }) }
   }
-  resolved = path.isAbsolute(resolved) ? path.resolve(resolved) : path.resolve(SANDBOX_ROOT, resolved)
+  resolved = path.isAbsolute(resolved) ? path.resolve(resolved) : path.resolve(effectiveWorkspaceRoot(), resolved)
   try {
     const stat = fs.statSync(resolved)
     if (!stat.isFile()) return toolJson({ ok: false, error: `不是文件: ${resolved}` })
@@ -1151,7 +1157,7 @@ function execOpenInFolder({ path: rawPath = '' } = {}) {
   if (/^file:\/\//i.test(resolved)) {
     try { resolved = fileURLToPath(resolved) } catch (_) { return toolJson({ ok: false, error: '无效的 file:// 路径' }) }
   }
-  resolved = path.isAbsolute(resolved) ? path.resolve(resolved) : path.resolve(SANDBOX_ROOT, resolved)
+  resolved = path.isAbsolute(resolved) ? path.resolve(resolved) : path.resolve(effectiveWorkspaceRoot(), resolved)
   let stat
   try {
     stat = fs.statSync(resolved)

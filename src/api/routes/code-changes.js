@@ -127,8 +127,8 @@ export async function handleCodeChangesRoutes(req, res, url) {
       workspaceDir = requested
     } else {
       try {
-        const { getActiveWorkspace } = await import('../../workspaces.js')
-        workspaceDir = String(getActiveWorkspace()?.cwd || '').trim()
+        const { getEffectiveWorkspaceCwd } = await import('../../workspaces.js')
+        workspaceDir = String(getEffectiveWorkspaceCwd() || '').trim()
       } catch {}
     }
     let result = null

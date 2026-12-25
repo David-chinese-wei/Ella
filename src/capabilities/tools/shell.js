@@ -12,7 +12,7 @@ import { SANDBOX_ROOT, assertInSandbox } from '../sandbox.js'
 import { analyzeLocalServiceCommand } from '../../runtime/local-service-safety.js'
 import { classifyCommandProfile, resolveProfileTimeout } from './command-profiles.js'
 import { runOnPersistentShell } from './persistent-shell.js'
-import { getActiveWorkspace } from '../../workspaces.js'
+import { getEffectiveWorkspaceCwd } from '../../workspaces.js'
 
 // 后台进程注册表：pid → { process, command, cwd, startedAt, outputLines, status, exitCode, exitedAt }
 const bgProcesses = new Map()
@@ -139,15 +139,7 @@ function resolveExecCwd(cwdArg) {
   // 用户显式选择的工作空间目录视为可信落点：命令必须在其中执行，
   // 不再被 sandbox 越界校验悄悄打回 SANDBOX_ROOT。
   let workspaceCwd = ''
-  try {
-    const ws = getActiveWorkspace()
-    if (ws?.cwd) {
-      const resolved = path.isAbsolute(ws.cwd) ? path.resolve(ws.cwd) : path.resolve(SANDBOX_ROOT, ws.cwd)
-      try {
-        if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) workspaceCwd = resolved
-      } catch {}
-    }
-  } catch {}
+  try { workspaceCwd = String(getEffectiveWorkspaceCwd() || '').trim() } catch {}
   const base = workspaceCwd || SANDBOX_ROOT
   if (!cwdArg) return base
   if (config.security?.execSandbox === false) return path.resolve(base, cwdArg)

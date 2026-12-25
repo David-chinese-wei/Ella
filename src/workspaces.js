@@ -51,6 +51,8 @@ function ensureSchema() {
   try { db.exec(`ALTER TABLE conversations ADD COLUMN task_id INTEGER NOT NULL DEFAULT 0`) } catch {}
   try { db.exec(`CREATE INDEX IF NOT EXISTS idx_conv_workspace ON conversations(workspace_id)`) } catch {}
   try { db.exec(`CREATE INDEX IF NOT EXISTS idx_conv_task ON conversations(task_id)`) } catch {}
+  // 任务级工作目录（为空时继承所属 workspace 的 cwd）
+  try { db.exec(`ALTER TABLE tasks ADD COLUMN cwd TEXT NOT NULL DEFAULT ''`) } catch {}
   // 确保默认空间存在（id 1 作为默认，逻辑 id=0 也映射到它）
   const hasDefault = db.prepare('SELECT id FROM workspaces WHERE id = 1').get()
   if (!hasDefault) {
@@ -92,8 +94,22 @@ function rowToTask(row) {
     id: Number(row.id),
     workspaceId: Number(row.workspace_id || 1),
     name: String(row.name || ''),
+    cwd: String(row.cwd || ''),
     createdAt: row.created_at || '',
     updatedAt: row.updated_at || '',
+  }
+}
+
+// 把用户选择的目录规整为绝对真实路径；相对路径以 sandbox 为基准。
+function normalizeCwd(rawCwd) {
+  let cwd = String(rawCwd || '').trim()
+  if (!cwd) return ''
+  if (!path.isAbsolute(cwd)) cwd = path.resolve(paths.sandboxDir, cwd)
+  try {
+    const real = fs.realpathSync(cwd)
+    return fs.statSync(real).isDirectory() ? real : ''
+  } catch {
+    return ''
   }
 }
 
@@ -138,6 +154,19 @@ export function getActiveWorkspace() {
     ? db.prepare('SELECT * FROM workspaces ORDER BY id ASC LIMIT 1').get()
     : db.prepare('SELECT * FROM workspaces WHERE id = ?').get(id)
   return rowToWorkspace(row)
+}
+
+// 全应用唯一的有效工作目录口径：任务 cwd > 空间 cwd > sandbox（绝不退回安装目录）。
+// 所有文件读写、命令执行、文件面板、代码变更、资源镜像都以此为默认落点。
+export function getEffectiveWorkspaceCwd() {
+  ensureSchema()
+  const task = getActiveTask()
+  const taskCwd = normalizeCwd(task?.cwd)
+  if (taskCwd) return taskCwd
+  const ws = getActiveWorkspace()
+  const wsCwd = normalizeCwd(ws?.cwd)
+  if (wsCwd) return wsCwd
+  return ''
 }
 
 export function createWorkspace({ name, cwd = '' } = {}) {
@@ -232,12 +261,13 @@ export function setActiveTaskId(id) {
   return safe
 }
 
-export function createTask({ workspaceId, name } = {}) {
+export function createTask({ workspaceId, name, cwd = '' } = {}) {
   ensureSchema()
   const db = getDB()
   const wsId = Number(workspaceId) || getActiveWorkspaceId() || 1
   const cleanName = String(name || '').trim().slice(0, 80) || `任务 ${Date.now()}`
-  const info = db.prepare('INSERT INTO tasks (workspace_id, name) VALUES (?, ?)').run(wsId, cleanName)
+  const cleanCwd = normalizeCwd(cwd)
+  const info = db.prepare('INSERT INTO tasks (workspace_id, name, cwd) VALUES (?, ?, ?)').run(wsId, cleanName, cleanCwd)
   return rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(info.lastInsertRowid))
 }
 
@@ -247,6 +277,25 @@ export function renameTask(id, name) {
   const cleanName = String(name || '').trim().slice(0, 80)
   if (!cleanName) return null
   db.prepare('UPDATE tasks SET name = ?, updated_at = datetime("now") WHERE id = ?').run(cleanName, Number(id))
+  return rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(id)))
+}
+
+export function updateTask(id, { name, cwd } = {}) {
+  ensureSchema()
+  const db = getDB()
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(id))
+  if (!row) return null
+  const nextName = name == null ? row.name : (String(name).trim().slice(0, 80) || row.name)
+  let nextCwd = row.cwd || ''
+  if (cwd !== undefined) {
+    if (cwd === '' || cwd === null) nextCwd = ''
+    else {
+      nextCwd = normalizeCwd(cwd)
+      if (!nextCwd) return { error: '任务工作目录不存在' }
+    }
+  }
+  db.prepare('UPDATE tasks SET name = ?, cwd = ?, updated_at = datetime("now") WHERE id = ?')
+    .run(nextName, nextCwd, Number(id))
   return rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(id)))
 }
 

@@ -7,6 +7,7 @@ import { CAPABILITY_DEMO_PROMPT_BLOCK, shouldInjectCapabilityDemo } from './capa
 import { formatUserProfileForPrompt } from './profile/format.js'
 import { getAppVersion } from './version.js'
 import { CAPABILITY_MANUAL } from './fusion/capability-manual.js'
+import { getEffectiveWorkspaceCwd } from './workspaces.js'
 
 // Compute curiosity level based on how much is known about the person.
 // Returns 'high' | 'medium' | 'low' | 'none'
@@ -470,6 +471,14 @@ When the input comes from voice, reply in short, natural sentences because the a
   if (stableSelf) prompt += `\n\n${stableSelf}`
   // 融合版：Ella 能力/工具/调度/端口/方式手册——无条件注入，保证 Agent 永远知道自己能做什么
   prompt += `\n\n${CAPABILITY_MANUAL}`
+
+  // 当前任务/工作空间的实际目录：确保 AI 相对路径落点跟随用户选的盘，不回退到 C 盘 sandbox。
+  try {
+    const activeCwd = getEffectiveWorkspaceCwd()
+    if (activeCwd) {
+      prompt += `\n\n## 当前工作目录\n${activeCwd}\n这是用户为当前任务/工作空间选择的工作目录。所有相对路径的文件读写、命令执行与新建文件默认落在此目录，不要改回 sandbox 或安装目录。`
+    }
+  } catch {}
 
   // Fixed text, loaded only where it can affect the current decision.
   if (isTick) {

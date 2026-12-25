@@ -36,7 +36,10 @@ export async function initWorkspaceUI() {
       const ws = state.active?.name || '默认空间'
       nameEl.textContent = `${ws} · ${activeTaskLabel()}`
     }
-    chip?.classList.toggle('has-folder', !!(state.active?.cwd))
+    chip?.classList.toggle('has-folder', !!(state.effectiveCwd || state.active?.cwd))
+    if (chip) chip.title = state.effectiveCwd
+      ? `切换工作空间 / 管理任务\n当前工作目录：${state.effectiveCwd}`
+      : '切换工作空间 / 管理任务'
   }
 
   function esc(s) {
@@ -51,6 +54,7 @@ export async function initWorkspaceUI() {
         <span class="ws-task-dot"></span>
         <span class="ws-task-name">${esc(task.name)}</span>
         <button class="ws-rename" data-action="rename-task" data-id="${task.id}" data-ws="${ws.id}" type="button" title="重命名任务">✎</button>
+        <button class="ws-rename" data-action="task-cwd" data-id="${task.id}" data-ws="${ws.id}" type="button" title="设置该任务的工作目录">📁</button>
         ${tasks.length > 1 ? `<button class="ws-task-del" data-action="delete-task" data-id="${task.id}" type="button" title="删除任务">×</button>` : ''}
       </div>
     `).join('')
@@ -86,6 +90,7 @@ export async function initWorkspaceUI() {
         <span>工作空间 · 多任务</span>
         <button class="ws-close" data-action="close" type="button">×</button>
       </div>
+      <div class="ws-cwd-bar" title="当前任务实际工作目录">📁 ${esc(state.effectiveCwd || '默认沙盒目录（C盘）')}</div>
       <div class="ws-list">${rows || '<div class="ws-empty">暂无空间</div>'}</div>
       <div class="ws-parallel">
         <div class="ws-parallel-head"><span>并行任务</span><button class="ws-parallel-clear" data-action="clear-tasks" type="button">清除已完成</button></div>
@@ -373,6 +378,21 @@ export async function initWorkspaceUI() {
           toast('✓ 已创建任务「' + name + '」')
         } else {
           toast('创建任务失败：' + (result?.error || '未知错误'), false)
+        }
+        return
+      }
+
+      if (action === 'task-cwd') {
+        e.stopPropagation()
+        const picked = await pickFolder()
+        if (picked === null) return
+        const result = await api('/tasks/update', { id, cwd: picked })
+        if (result?.ok) {
+          await refresh()
+          renderPopover()
+          toast(picked ? '✓ 已设置任务工作目录' : '✓ 已恢复继承空间目录')
+        } else {
+          toast('设置失败：' + (result?.error || '未知错误'), false)
         }
         return
       }

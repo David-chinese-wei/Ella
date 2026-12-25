@@ -230,3 +230,10 @@ body .ella-rail-menu button {
 .ella-rail-pin.active { background: var(--ella-glass-hover) !important; color: var(--ella-glass-accent) !important; }
 .llm-slot.unconfigured { opacity: .68; }
 .llm-slot.unconfigured .llm-slot-state { color: var(--ella-glass-accent); }
+.ws-cwd-bar {
+  padding: 6px 12px; font-size: 10.5px; line-height: 1.4;
+  color: var(--ella-glass-dim, var(--ink2));
+  background: var(--ella-glass-input, transparent);
+  border-bottom: 1px solid var(--ella-glass-border, var(--line));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { persistInboundMessage, pushMessage } from '../../inbound-message.js'
-import { getActiveWorkspace } from '../../workspaces.js'
+import { getEffectiveWorkspaceCwd } from '../../workspaces.js'
 import { paths } from '../../paths.js'
 import { getPendingConversationResources, markConversationResourcesConsumed } from '../../db.js'
 import { emitEvent } from '../../events.js'
@@ -59,9 +59,8 @@ function claimInboundMessage({ fromId, channel, content, clientMessageId }) {
 // 拖入/上传的文件除进入对话上下文外，同时落到当前激活工作空间的目录，
 // 这样 Agent 和用户都能直接在当前工作区里访问真实文件。
 function mirrorResourcesToActiveWorkspace(resources = []) {
-  let active
-  try { active = getActiveWorkspace() } catch { return resources }
-  const cwd = String(active?.cwd || '').trim()
+  let cwd = ''
+  try { cwd = String(getEffectiveWorkspaceCwd() || '').trim() } catch { return resources }
   if (!cwd) return resources
   let resolvedCwd
   try {
