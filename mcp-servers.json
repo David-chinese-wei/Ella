@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "servers": [
+    {
+      "id": "openskydive",
+      "name": "OpenSkydive 电脑控制",
+      "enabled": true,
+      "transport": "stdio",
+      "command": "/root/.nvm/versions/node/v22.13.1/bin/node",
+      "args": [
+        "/workspace/openskydive_src_full/bin/openskydive.js",
+        "mcp"
+      ],
+      "cwd": "/workspace/openskydive_src_full",
+      "allowedTools": [
+        "observe",
+        "act"
+      ],
+      "allowAutonomousReadOnly": false,
+      "timeoutMs": 180000
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "clawbot": {},
+  "tts": {
+    "ttsProvider": "doubao",
+    "ttsVoiceId": "zh_male_m191_uranus_bigtts",
+    "doubaoSpeechRate": 20
+  },
+  "embedding": {},
+  "schemaVersion": 4,
+  "contextWindow": {
+    "chatMessageLimit": 20,
+    "toolCallLimit": 5
+  },
+  "provider": "",
+  "needsActivation": true,
+  "agent_name": "Ella",
+  "bundledKeys": {},
+  "thinkingLevel": "medium",
+  "thinking": false,
+  "apiFormat": "chat-completions",
+  "security": {
+    "permissionMode": "full",
+    "fileSandbox": false,
+    "execSandbox": false,
+    "browserPrivateNetwork": true,
+    "blockedTools": []
+  }
+}

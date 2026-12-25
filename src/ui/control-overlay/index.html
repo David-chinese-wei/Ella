@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ella 正在操控你的电脑</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+
+  /* 覆盖层：纯透明 + 点击穿透（人工看得见，不影响真实操作，Ella 截图不含此层） */
+  .ella-control-overlay {
+    position: fixed; inset: 0; z-index: 1;
+    pointer-events: none;      /* 鼠标穿透：不拦截任何真实操作 */
+    user-select: none;
+    opacity: 0;
+    transition: opacity .45s ease;
+  }
+  .ella-control-overlay.active { opacity: 1; }
+
+  /* 四周紫色光幕：四条独立渐变边条，外围最深、往内变浅，宽屏也均匀 */
+  .edge { position: absolute; pointer-events: none; animation: glow-breathe 3.2s ease-in-out infinite; }
+  .edge-top    { top: 0;    left: 0; right: 0; height: 90px;  background: linear-gradient(to bottom, rgba(147,51,234,.75) 0%, rgba(147,51,234,.35) 22%, rgba(124,58,237,.10) 55%, transparent 100%); }
+  .edge-bottom { bottom: 0; left: 0; right: 0; height: 90px;  background: linear-gradient(to top,    rgba(147,51,234,.75) 0%, rgba(147,51,234,.35) 22%, rgba(124,58,237,.10) 55%, transparent 100%); }
+  .edge-left   { top: 0;    bottom: 0; left: 0;  width: 90px;  background: linear-gradient(to right,  rgba(147,51,234,.75) 0%, rgba(147,51,234,.35) 22%, rgba(124,58,237,.10) 55%, transparent 100%); }
+  .edge-right  { top: 0;    bottom: 0; right: 0; width: 90px;  background: linear-gradient(to left,   rgba(147,51,234,.75) 0%, rgba(147,51,234,.35) 22%, rgba(124,58,237,.10) 55%, transparent 100%); }
+  /* 最外缘一条细亮线，勾出屏幕轮廓 */
+  .edge-line { position: absolute; inset: 0; border: 2px solid rgba(192,132,252,.7); animation: glow-breathe 3.2s ease-in-out infinite; }
+  @keyframes glow-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
+
+  /* 顶部提示条 */
+  .status-banner {
+    position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 13px;
+    padding: 9px 26px 9px 10px;
+    border-radius: 999px;
+    background: rgba(20, 14, 38, 0.62);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    box-shadow: 0 8px 32px rgba(0,0,0,.45), 0 0 24px rgba(168,85,247,.25);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(14px) saturate(1.4);
+    animation: banner-drop .5s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes banner-drop {
+    from { opacity: 0; transform: translate(-50%, -18px); }
+    to   { opacity: 1; transform: translate(-50%, 0); }
+  }
+
+  /* 圆形头像 */
+  .avatar {
+    width: 54px; height: 54px; border-radius: 50%;
+    object-fit: cover; flex: 0 0 auto;
+    border: 2px solid rgba(197, 150, 255, .85);
+    box-shadow: 0 0 16px rgba(168, 85, 247, .6), inset 0 0 8px rgba(168,85,247,.4);
+    animation: avatar-float 4s ease-in-out infinite;
+  }
+  @keyframes avatar-float {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-2px) rotate(3deg); }
+  }
+
+  .banner-copy { display: flex; flex-direction: column; gap: 4px; }
+  .banner-text {
+    color: #f4ecff; font-size: 15px; font-weight: 600; letter-spacing: .6px;
+    white-space: nowrap;
+    text-shadow: 0 0 12px rgba(168,85,247,.7);
+  }
+  .banner-sub {
+    color: rgba(220, 190, 255, .62); font-size: 11px; font-weight: 400;
+    letter-spacing: .4px; white-space: nowrap;
+  }
+  .banner-sub kbd {
+    font-family: inherit; font-size: 10.5px;
+    padding: 1px 6px; border-radius: 5px;
+    background: rgba(168,85,247,.18); border: 1px solid rgba(168,85,247,.35);
+    color: #e0c8ff;
+  }
+  .banner-text .dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: #c084fc; margin-right: 8px; vertical-align: middle;
+    box-shadow: 0 0 10px #c084fc;
+    animation: blink 1.4s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+</style>
+</head>
+<body>
+
+  <div class="ella-control-overlay active" id="overlay">
+    <div class="edge edge-top"></div>
+    <div class="edge edge-bottom"></div>
+    <div class="edge edge-left"></div>
+    <div class="edge edge-right"></div>
+    <div class="edge-line"></div>
+    <div class="status-banner">
+      <img class="avatar" src="avatar.png" alt="Ella">
+      <div class="banner-copy">
+        <span class="banner-text"><span class="dot"></span>Ella 正在操控你的电脑</span>
+        <span class="banner-sub">双击 <kbd>Esc</kbd> 可强制退出</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const overlay = document.getElementById('overlay')
+    const api = window.ellaControlOverlay
+
+    // 主进程控制显示/隐藏
+    if (api && api.onShow) api.onShow(() => overlay.classList.add('active'))
+    if (api && api.onHide) api.onHide(() => overlay.classList.remove('active'))
+
+    // 双击 Esc 强制退出（用户约定），通知主进程停止电脑控制+隐藏覆盖层
+    let lastEsc = 0
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return
+      const now = Date.now()
+      if (now - lastEsc < 500) {
+        if (api && api.emergencyStop) api.emergencyStop()
+        lastEsc = 0
+      } else {
+        lastEsc = now
+      }
+    })
+  </script>
+</body>
+</html>

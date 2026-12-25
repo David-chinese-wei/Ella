@@ -1,0 +1,49 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  if (new URLSearchParams(location.search).has('intro-preview')
+    || sessionStorage.getItem('ella_brain_ui_arrival_at')) {
+    document.documentElement.classList.add('brain-ui-intro-pending')
+  }
+  // 【亮色默认】在首屏绘制前按已存主题切换 color-scheme 与根背景，避免深色闪烁。
+  var _t = 'arctic';
+  try { _t = localStorage.getItem('jarvis-brain-ui-theme') || 'arctic'; } catch {}
+  document.documentElement.dataset.theme = _t;
+  document.documentElement.style.colorScheme = (_t === 'arctic' || _t === 'sand') ? 'light' : 'dark';
+} catch {}
+</script>
+<style id="critical-first-paint">
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg0, #f5f7f9);
+}
+html.brain-ui-intro-pending body > :not(#activation-intro) {
+  visibility: hidden !important;
+}
+</style>
+<title>Ella · Cognitive Surface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/ui/brain-ui/styles.css">
+<link rel="stylesheet" href="./src/ui/brain-ui/liquid-glass.css">
+<script src="/vendor/d3/d3.min.js"></script>
+<link rel="stylesheet" href="./src/ui/brain-ui/liquid-glass-universal.css">
+<!-- 统一圆角 + 液态玻璃设计系统：必须最后加载，覆盖 styles.css 中散乱的圆角数值 -->
+<link rel="stylesheet" href="./src/ui/brain-ui/design-system.css">
+<!-- 液态玻璃音乐播放模块：取色扭曲背景 + 右侧滑入抽屉，最后加载覆盖旧黑胶样式 -->
+<link rel="stylesheet" href="./src/ui/brain-ui/music-liquid.css">
+<!-- 设置界面液态玻璃增强（基于专项 HTML 三层玻璃结构，最后加载覆盖旧样式） -->
+<link rel="stylesheet" href="./src/ui/brain-ui/settings-liquid.css">
+</head>
+<body class="lg-universal">
+<script type="module" src="./src/ui/brain-ui/app.js"></script>
+</body>
+</html>

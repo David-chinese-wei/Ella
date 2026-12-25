@@ -1,0 +1,838 @@
+/* ============================================================================
+ * Ella · 统一圆角 + 液态玻璃设计系统（design-system.css）
+ * ----------------------------------------------------------------------------
+ * 背景：项目历史上圆角是「各写各的」——14px 用了 45 处，另有 12/10/20/16/18/
+ *       24/11/8/6/4/3/2/34/17/13px 散落各处；液态玻璃的 .lg/.lg-bar/.lg-chip
+ *       工具类在 DOM 中使用数为 0，只对 .console/.settings-modal 生效。
+ *       结果：右栏外框直角、一批浮层(热搜/知识中心/视频/图片/台风/语音)全直角、
+ *       46 个容器该有玻璃却没有。
+ *
+ * 本文件职责：作为「最后一道覆盖层」，用 token 收敛全部圆角，并把液态玻璃
+ *       铺到所有视觉容器上。加载顺序必须在 styles.css / liquid-glass.css 之后。
+ *
+ * 设计原则：
+ *   1. 只改视觉（圆角 / 玻璃质感 / 阴影），不改布局、不改 DOM、不改交互。
+ *   2. token 化：所有圆角走 --r-*，禁止裸数值。
+ *   3. 层级语义：面板 > 卡片 > 控件 > 标签，数值随层级递减，保证嵌套时
+ *      「外圆角 - 内圆角 ≈ 间距」的自然观感。
+ *   4. 可一键关闭：body.lg-off 下玻璃全部失效，圆角保留（圆角是结构而非特效）。
+ *   5. 分隔条不动：仅单边 border 的细线/分隔条不强行加圆角，避免破坏线性结构。
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 1. 圆角 Token（唯一来源）
+ * ------------------------------------------------------------------------- */
+:root {
+  --r-none: 0px;
+  --r-xs: 8px;      /* 微型指示点/进度条 */
+  --r-sm: 12px;     /* 小标签 / 徽标 / 角标 */
+  --r-md: 16px;     /* 控件：按钮 / 输入框 / 下拉 */
+  --r-lg: 20px;     /* 卡片：列表项 / 内嵌面板 */
+  --r-xl: 24px;     /* 大卡片：模块面板 */
+  --r-2xl: 28px;    /* 浮层：侧栏 / 弹窗 / 抽屉 */
+  --r-pill: 999px;  /* 胶囊 / 开关 / 状态点 */
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. 液态玻璃 Token（统一材质，不再散落）
+ * ------------------------------------------------------------------------- */
+:root {
+  --ds-glass-blur: 22px;
+  --ds-glass-sat: 180%;
+  --ds-glass-tint: rgba(198, 220, 255, 0.085);
+  --ds-glass-border: rgba(255, 255, 255, 0.26);
+  --ds-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.22),
+                 inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+                 inset 1px 0 0 rgba(255, 255, 255, 0.04);
+  --ds-glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+[data-theme="arctic"] {
+  --ds-glass-tint: rgba(255, 255, 255, 0.34);
+  --ds-glass-border: rgba(255, 255, 255, 0.62);
+  --ds-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+                 inset 0 -1px 0 rgba(30, 45, 65, 0.05);
+  --ds-glass-shadow: 0 10px 30px rgba(30, 45, 65, 0.12), 0 2px 8px rgba(30, 45, 65, 0.07);
+}
+[data-theme="sand"] {
+  --ds-glass-tint: rgba(255, 252, 244, 0.32);
+  --ds-glass-border: rgba(255, 255, 255, 0.58);
+  --ds-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.8),
+                 inset 0 -1px 0 rgba(120, 90, 60, 0.08);
+  --ds-glass-shadow: 0 10px 30px rgba(84, 56, 31, 0.12), 0 2px 8px rgba(84, 56, 31, 0.07);
+}
+
+/* 玻璃材质 mixin：所有「视觉容器」共用，保证质感完全一致 */
+/* 注意：#voice-panel 已移出本列表 —— 它只是左栏语音球模块的「布局容器」，
+   若也套上玻璃卡，会与内部 .voice-canvas-card 形成两层同尺寸圆角卡片完全重叠（用户反馈的视觉重叠）。
+   全屏模式（热点/视频等）下 #voice-panel 才是真正的胶囊容器，其玻璃外观在下方单独恢复。 */
+.ds-glass,
+#panel-l1,
+.voice-canvas-card,
+#physics-control,
+#physics-toggle,
+#heartbeat-chart,
+.heartbeat-monitor,
+.action-log-surface,
+.cognition-surface,
+.hs-list-card,
+.hs-stat,
+.kc-sidebar,
+.kc-detail-pane,
+#kc-detail,
+.kc-empty,
+.kc-search,
+.video-surface,
+.image-surface,
+.media-stage-head,
+.aivideo-composer,
+.aivideo-prompt-input,
+.aivideo-modetag,
+.music-footer,
+.hs-card-header,
+.hs-aux-box,
+.hs-feed-label,
+.hs-feed-controls {
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-sat));
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-sat));
+  box-shadow: var(--ds-glass-hi), var(--ds-glass-shadow);
+  border-color: var(--ds-glass-border);
+}
+
+/* ---------------------------------------------------------------------------
+ * 2.5 修复玻璃层对「主色按钮」的误伤
+ * ----------------------------------------------------------------------------
+ * liquid-glass.css 有一条裸 `button { background: ... !important }`，会把
+ * **所有**按钮的背景覆盖成半透明面板色。后果：
+ *   - #send-btn 原设计是橙色渐变 + 白字 → 被覆盖成白色半透明 → 白字压白底，
+ *     文字完全不可见（用户反馈的「发送按钮不显示发送二字」）。
+ *   - 同时它仍保留橙色 box-shadow → 表现为按钮周围一圈橙红光晕。
+ * 这里把主色按钮的背景与光晕还原，其余按钮继续走玻璃材质。
+ * ------------------------------------------------------------------------- */
+#send-btn {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--warm) 88%, #ffffff 12%), #d97706) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--warm) 26%, transparent) !important;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+#send-btn:hover {
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--warm) 34%, transparent) !important;
+}
+/* 工作空间/任务弹窗的主按钮：同样被裸 button 规则覆盖成白底白字，还原蓝色渐变 */
+.ws-modal-primary {
+  background: linear-gradient(135deg, #4a90d9, #357abd) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  font-weight: 600 !important;
+}
+.ws-modal-primary:hover { filter: brightness(1.08); }
+/* 圆角图标按钮：去掉裸 button 规则强加的 1px 边，避免小图标按钮被边框挤歪 */
+.voice-btn,
+.settings-btn,
+.orb-chat-btn,
+.video-exit-btn,
+.image-exit-btn,
+.hs-exit-btn,
+.wc-exit-btn,
+.ty-exit-btn,
+.dp-close-btn,
+.kc-close,
+.hs-feed-nav {
+  border-width: 1px;
+}
+
+/* ---------------------------------------------------------------------------
+ * 2.6 修复顶部状态区标签换行 / 截断
+ * ----------------------------------------------------------------------------
+ * .panel-stats 是 320px 宽的 flex，6 个 .stat 平分；.stat-label 没有
+ * white-space 约束，"Token stream" 这类长值会被挤成两行（状态区高度跳动）。
+ * 但直接加省略号会把「节点/连线/召回/h」截成「NOD…/LIN…」，同样不可读。
+ *
+ * 正确解法：标签单行不换行，同时收紧 gap 与字距，让 6 项在 320px 内完整显示。
+ * ------------------------------------------------------------------------- */
+.panel-stats {
+  gap: 10px !important;
+}
+.panel-stats .stat-label,
+.panel-stats .stat-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.04em;
+}
+.panel-stats .stat {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+/* 状态值里的连接文案允许换行显示为两行（"Token stream" 较长），
+   但不能把整行状态区撑高 —— 用固定行高压住。 */
+.panel-stats .stat-value {
+  font-size: 11px;
+  line-height: 1.25;
+  max-width: 100%;
+}
+#conn-state {
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 11px;
+}
+/* 标签文案在英文环境较长（Nodes/Links/Recall/H/Extract/H），
+   中文环境很短（节点/连线/召回/h）。用 clamp 让字号随容器收缩，
+   避免英文下被截成 "NOD…/LIN…"，同时中文下保持原字号不缩水。 */
+.panel-stats .stat-label {
+  font-size: clamp(7.5px, 0.62vw, 9px);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. 层级圆角：浮层 / 侧栏 / 弹窗 → --r-2xl
+ * ------------------------------------------------------------------------- */
+#panel-l1,
+#panel-l2,
+.typhoon-panel,
+.worldcup-panel,
+.video-surface,
+.image-surface,
+.kc-sidebar,
+.kc-detail-pane,
+.voice-canvas-card,
+.settings-modal,
+.dp-panel,
+.hotspot-panel,
+.music-panel {
+  border-radius: var(--r-2xl) !important;
+}
+
+/* #panel-l2 原本是「透明轨道」(圆角 0 为不裁卡片阴影)，但其内部卡片自带
+   背景与阴影，外框直角会在视觉上与左栏的 20px 圆角打架 → 用户反馈的
+   「右栏四个角曲度有问题」。这里让外框也圆角化，同时保留 overflow:visible
+   不裁内部阴影。 */
+#panel-l2 {
+  border-radius: var(--r-2xl) !important;
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. 层级圆角：大卡片 / 模块面板 → --r-xl
+ * ------------------------------------------------------------------------- */
+.l2-module,
+.action-log-module,
+.action-log-surface,
+.cognition-module,
+.cognition-surface,
+.command-runs,
+.heartbeat-monitor,
+.heartbeat-chart,
+.heartbeat-facts,
+.hs-list-card,
+#kc-detail,
+.kc-empty,
+.jarvis-orb-card {
+  border-radius: var(--r-xl) !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. 层级圆角：控件 → --r-md
+ * ------------------------------------------------------------------------- */
+button,
+.btn,
+.select,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+textarea,
+.physics-toggle,
+.physics-control,
+.kc-search,
+.aivideo-prompt-input,
+.action-log-entry,
+.l2-module-head {
+  border-radius: var(--r-md);
+}
+/* 已有更圆润/更小设计的控件不被本条覆盖（由各自规则决定） */
+button[style*="border-radius"],
+.voice-btn,
+.settings-btn,
+.video-exit-btn,
+.image-exit-btn,
+.hs-exit-btn,
+.wc-exit-btn,
+.ty-exit-btn,
+.dp-close-btn,
+.kc-close,
+.hs-feed-nav,
+#send-btn,
+#reset-view-btn {
+  border-radius: var(--r-md);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. 层级圆角：小标签 / 徽标 / 胶囊 → --r-sm / --r-pill
+ * ------------------------------------------------------------------------- */
+.pill,
+.heartbeat-state,
+.l3-state,
+.cognition-state,
+.hs-card-badge,
+.aivideo-modetag,
+.kc-pane-glyph,
+.badge,
+.chip,
+.tag {
+  border-radius: var(--r-pill);
+}
+.hs-stat {
+  border-radius: var(--r-sm) !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. 圆角容器裁切：带圆角的容器需要裁住内部溢出内容，
+ *    否则子元素的直角会从圆角处「漏」出来（用户看到的「圆角没做彻底」）。
+ *
+ *    ⚠️ 只对「自身不是滚动容器」的元素加 overflow:hidden。
+ *    .kc-detail-pane / .kc-sidebar 自身是 overflow:auto 的滚动容器，
+ *    强加 hidden 会直接导致列表滚不动 —— 故排除，改由其内部列表自行裁切。
+ * ------------------------------------------------------------------------- */
+.video-surface,
+.image-surface,
+.typhoon-panel,
+.worldcup-panel,
+.settings-modal,
+.heartbeat-chart,
+.cognition-surface,
+.hs-list-card {
+  overflow: hidden;
+}
+/* 左栏需要纵向滚动：只有 #panel-l1 作为唯一滚动容器。
+   #voice-panel 绝不能再开独立滚动（否则形成嵌套滚动 → 左栏滚不动/重叠）。 */
+#panel-l1 {
+  overflow: hidden auto;
+}
+#voice-panel {
+  overflow: visible;
+}
+
+/* 【视觉重叠修复】左栏模式下 #voice-panel 只是语音球模块的布局容器：
+   它必须完全透明、无圆角、无阴影、无毛玻璃，否则会与内部 .voice-canvas-card
+   叠成两层同尺寸的圆角卡片（看起来像「框套框 / 重叠」）。
+   真正的视觉卡由 .voice-canvas-card 单独承担。 */
+#voice-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 全屏模式（热点 / 知识 / 视频 / AI 视频）下 #voice-panel 本身就是一个悬浮胶囊，
+   此时恢复玻璃外观（覆盖上面的透明化）。 */
+body.hotspot-mode > #voice-panel,
+body.knowledge-cortex-mode > #voice-panel,
+body.video-mode > #voice-panel,
+body.aivideo-mode > #voice-panel {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(30, 45, 65, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+/* 右栏轨道必须保持 visible，否则内部卡片阴影被裁 */
+#panel-l2 {
+  overflow: visible !important;
+}
+/* 滚动容器：保留 auto，只把圆角交给内部列表，避免破坏滚动 */
+.kc-sidebar,
+.kc-detail-pane {
+  overflow: auto;
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. 分隔条 / 细线：仅单边 border 的结构性细线不强行加圆角
+ *    （.panel-identity / .panel-stats / .hs-col / .kc-header 等）
+ *    —— 它们是分隔线，加圆角会破坏线性结构。此处显式声明保持直角。
+ * ------------------------------------------------------------------------- */
+.panel-identity,
+.panel-stats,
+.hs-col,
+.hs-col-left,
+.kc-header,
+.media-stage-head,
+.music-footer,
+.aivideo-composer,
+.hs-aux-box,
+.hs-feed-label,
+.hs-feed-controls,
+.hs-card-header {
+  border-radius: var(--r-none);
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. 一键关闭玻璃（圆角保留）
+ * ------------------------------------------------------------------------- */
+body.lg-off .ds-glass,
+body.lg-off #panel-l1,
+body.lg-off .voice-canvas-card,
+body.lg-off .hs-list-card,
+body.lg-off .hs-stat,
+body.lg-off .kc-sidebar,
+body.lg-off .kc-detail-pane,
+body.lg-off .video-surface,
+body.lg-off .image-surface,
+body.lg-off .heartbeat-monitor,
+body.lg-off .action-log-surface,
+body.lg-off .cognition-surface {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 10. 无障碍降级
+ * ------------------------------------------------------------------------- */
+@media (prefers-reduced-transparency: reduce) {
+  .ds-glass,
+  #panel-l1,
+  #voice-panel,
+  .hs-list-card,
+  .kc-sidebar,
+  .kc-detail-pane,
+  .video-surface,
+  .image-surface {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--panel, rgba(20, 23, 28, 0.92));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. 窗口级圆角（Windows 透明窗口）
+ * ----------------------------------------------------------------------------
+ * BrowserWindow 的 roundedCorners 只对 macOS 生效，Windows 必须用
+ * transparent:true + 页面圆角。透明窗口没有系统阴影，这里用 body 的
+ * box-shadow 自行绘制一圈柔和阴影作为补偿。
+ *
+ * 最大化 / 全屏时必须去掉圆角与阴影，否则屏幕四角会露出透明缺口。
+ * 状态由主进程 window:shape-changed 推送，app.js 切 body class。
+ * ------------------------------------------------------------------------- */
+@media screen {
+  html {
+    background: transparent !important;
+  }
+  body {
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 18px 48px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+  }
+  /* 最大化 / 全屏：贴边显示，去圆角去阴影 */
+  body.window-maximized,
+  body.window-fullscreen {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 12. MCP Server 可视化卡片列表
+ * ------------------------------------------------------------------------- */
+.mcp-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.mcp-card-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--dim);
+  font-size: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+}
+.mcp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg, 16px);
+  background: var(--panel, rgba(255,255,255,0.06));
+  border: 1px solid var(--line-strong, rgba(255,255,255,0.12));
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+}
+.mcp-card.mcp-disabled { opacity: 0.55; }
+.mcp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mcp-card-icon {
+  flex: 0 0 auto;
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  display: grid; place-items: center;
+  font-size: 16px;
+  background: linear-gradient(135deg, rgba(123,47,247,0.35), rgba(241,7,163,0.28));
+  color: #fff;
+}
+.mcp-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mcp-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mcp-card-sub {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mcp-card-status {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(86,214,178,0.14);
+  color: #2fa888;
+}
+.mcp-card-status.err { background: rgba(255,90,90,0.14); color: #d05050; }
+.mcp-card-status.off { background: rgba(150,150,150,0.16); color: var(--dim); }
+/* 开关 */
+.mcp-switch {
+  flex: 0 0 auto;
+  position: relative;
+  width: 40px; height: 22px;
+  border-radius: 11px;
+  background: var(--line-strong, rgba(150,150,150,0.4));
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.mcp-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  transition: transform 0.2s ease;
+}
+.mcp-switch.on { background: linear-gradient(135deg, #7b2ff7, #f107a3); }
+.mcp-switch.on::after { transform: translateX(18px); }
+.mcp-card-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font: 11px/1.6 'JetBrains Mono', ui-monospace, monospace;
+  color: var(--ink2);
+}
+.mcp-card-body span { word-break: break-all; }
+.mcp-card-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.mcp-card-actions button {
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.mcp-card-actions button:hover { background: var(--line-strong); color: var(--ink); }
+.mcp-card-actions .mcp-del:hover { color: #d05050; border-color: rgba(208,80,80,0.5); }
+.mcp-add-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mcp-add-row .settings-select { flex: 1 1 auto; }
+.mcp-add-row button { flex: 0 0 auto; }
+
+/* ---------------------------------------------------------------------------
+ * 13. 米家智能家居卡片
+ * ------------------------------------------------------------------------- */
+.mijia-add-row { display: flex; gap: 10px; margin: 8px 0 12px; }
+.mijia-devices { display: flex; flex-direction: column; gap: 10px; }
+.mijia-device {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg, 16px);
+  background: var(--panel, rgba(255,255,255,0.06));
+  border: 1px solid var(--line-strong, rgba(255,255,255,0.12));
+}
+.mijia-device.offline { opacity: 0.5; }
+.mijia-device-icon {
+  flex: 0 0 auto; width: 38px; height: 38px;
+  border-radius: 12px; display: grid; place-items: center;
+  font-size: 18px;
+  background: linear-gradient(135deg, rgba(255,180,60,0.35), rgba(255,90,90,0.28));
+  color: #fff;
+}
+.mijia-device-info { flex: 1 1 auto; min-width: 0; }
+.mijia-device-name { font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mijia-device-model { font: 10px/1.5 'JetBrains Mono', monospace; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mijia-device-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+.mijia-device-actions button {
+  font-size: 11px; padding: 5px 10px; border-radius: 8px;
+  border: 1px solid var(--line-strong); background: transparent;
+  color: var(--ink2); cursor: pointer;
+}
+.mijia-device-actions button:hover { background: var(--line-strong); color: var(--ink); }
+
+/* ===========================================================================
+ * 9. 右栏长按编辑模式（l2-editor.js）
+ *    长按右栏进入；模块显示拖拽手柄，可排序/隐藏/添加，带过渡动画。
+ * =========================================================================== */
+.l2-edit-toolbar {
+  flex: 0 0 auto;
+  order: -2;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  border: 1px dashed color-mix(in srgb, var(--cool) 50%, transparent);
+  background: color-mix(in srgb, var(--panel-raised, var(--bg1)) 92%, var(--cool) 8%);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 10px 30px rgba(0,0,0,.22);
+  animation: l2ToolbarIn .3s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes l2ToolbarIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.l2-edit-title {
+  font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--ink);
+}
+.l2-edit-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.l2-edit-actions button {
+  font-size: 11px; padding: 5px 10px; border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong); background: rgba(127,219,255,.08);
+  color: var(--ink); cursor: pointer; transition: background .18s ease, transform .18s ease;
+}
+.l2-edit-actions button:hover { background: rgba(127,219,255,.2); transform: translateY(-1px); }
+.l2-edit-done { background: linear-gradient(135deg,#ff9d5c,#ff6b4a)!important; color:#fff!important; border-color:transparent!important; }
+
+.l2-add-menu {
+  flex: 1 1 100%;
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid var(--line-strong);
+}
+.l2-add-menu[hidden] { display: none; }
+.l2-add-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: var(--r-md);
+  border: 1px solid transparent; cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+.l2-add-item:hover { background: rgba(127,219,255,.1); }
+.l2-add-item.on { border-color: color-mix(in srgb, var(--cool) 40%, transparent); }
+.l2-add-item input { accent-color: var(--cool); }
+.l2-add-icon {
+  width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: var(--r-sm); background: rgba(127,219,255,.14);
+  color: var(--cool); font-size: 13px;
+}
+.l2-add-label { flex: 1; font-size: 12px; color: var(--ink); }
+.l2-add-state { font-size: 10px; color: var(--dim); }
+
+/* 编辑态：模块显示虚线轮廓 + 拖拽手柄 */
+body.l2-edit-mode #l2-dashboard > .l2-module {
+  outline: 1px dashed color-mix(in srgb, var(--cool) 45%, transparent);
+  outline-offset: -3px;
+}
+.l2-edit-handle {
+  position: absolute; top: 6px; right: 6px; z-index: 6;
+  display: none; align-items: center; gap: 3px;
+}
+body.l2-edit-mode .l2-edit-handle { display: flex; }
+.l2-drag {
+  display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: var(--r-sm);
+  background: rgba(127,219,255,.16); color: var(--cool);
+  font-size: 12px; letter-spacing: -2px; cursor: grab; user-select: none;
+}
+.l2-drag:active { cursor: grabbing; }
+.l2-hide {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: rgba(0,0,0,.2);
+  color: var(--ink2); font-size: 14px; line-height: 1; cursor: pointer;
+}
+.l2-hide:hover { color: #ff7b6b; border-color: #ff7b6b; }
+.l2-dragging { opacity: .5; transform: scale(.98); }
+
+/* ── 工作空间切换器（每个空间=独立任务+独立工作目录）───────────────── */
+.workspace-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.workspace-chip:hover { background: var(--line); border-color: var(--cool); }
+.workspace-chip-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--cool); flex: none;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cool) 60%, transparent);
+}
+.workspace-chip-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 600;
+}
+.workspace-chip-caret { color: var(--muted, var(--ink2)); font-size: 10px; }
+
+.workspace-popover {
+  margin: -6px 0 10px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-solid, var(--panel));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 16px 40px rgba(20,32,52,0.20);
+  z-index: 20;
+  position: relative;
+}
+.ws-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; color: var(--muted, var(--ink2));
+  padding: 2px 4px 8px; letter-spacing: 0.04em;
+}
+.ws-close {
+  border: 0; background: transparent; color: var(--muted, var(--ink2));
+  font-size: 16px; line-height: 1; cursor: pointer;
+}
+.ws-list {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: min(52vh, 420px); overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; scrollbar-width: thin;
+}
+.ws-list::-webkit-scrollbar { width: 7px; }
+.ws-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+.ws-list::-webkit-scrollbar-track { background: transparent; }
+.ws-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 10px; cursor: pointer;
+  transition: background 0.15s ease;
+}
+.ws-item:hover { background: var(--line); }
+.ws-item.active { background: color-mix(in srgb, var(--cool) 14%, transparent); }
+.ws-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  border: 1px solid var(--line-strong);
+}
+.ws-item.active .ws-dot {
+  background: var(--cool); border-color: var(--cool);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cool) 60%, transparent);
+}
+.ws-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ws-name {
+  font-size: 12px; font-weight: 600; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ws-cwd {
+  font-size: 10px; color: var(--muted, var(--ink2));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ws-del {
+  border: 0; background: transparent; color: var(--muted, var(--ink2));
+  font-size: 15px; cursor: pointer; padding: 2px 5px; border-radius: 6px;
+}
+.ws-del:hover { color: #ff7b6b; background: rgba(255,123,107,0.1); }
+.ws-tag {
+  font-size: 9px; padding: 1px 6px; border-radius: 999px;
+  background: var(--line); color: var(--muted, var(--ink2));
+}
+.ws-new {
+  width: 100%; margin-top: 8px; padding: 8px;
+  border: 1px dashed var(--line-strong); border-radius: 10px;
+  background: transparent; color: var(--ink); font-size: 12px; cursor: pointer;
+}
+.ws-new:hover { border-color: var(--cool); color: var(--cool); }
+.ws-actions { margin-top: 2px; }
+
+/* ── workspace 内的任务（task）列表：独立会话上下文 ── */
+.ws-task-list {
+  margin: 2px 4px 8px 18px;
+  padding: 6px 6px 6px 8px;
+  border-left: 2px solid var(--line-strong);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.ws-task-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 9px; color: var(--muted, var(--ink2)); letter-spacing: 0.04em;
+  padding: 0 2px 4px;
+}
+.ws-task-new {
+  border: 0; background: transparent; color: var(--cool);
+  font-size: 10px; cursor: pointer; padding: 0 2px;
+}
+.ws-task-new:hover { text-decoration: underline; }
+.ws-task {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 7px; border-radius: 8px; cursor: pointer;
+  font-size: 11px; color: var(--ink2, var(--ink));
+  transition: background 0.15s ease;
+}
+.ws-task:hover { background: var(--line); }
+.ws-task.active { background: color-mix(in srgb, var(--cool) 12%, transparent); color: var(--ink); }
+.ws-task-dot {
+  width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--line-strong);
+}
+.ws-task.active .ws-task-dot {
+  background: var(--cool);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--cool) 55%, transparent);
+}
+.ws-task-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-task-del {
+  border: 0; background: transparent; color: var(--muted, var(--ink2));
+  font-size: 13px; cursor: pointer; padding: 0 3px; border-radius: 5px;
+}
+.ws-task-del:hover { color: #ff7b6b; background: rgba(255,123,107,0.1); }
+
+/* ── 并行任务运行状态（工作空间弹窗内）── */
+.ws-parallel { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ws-parallel-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 0 8px 6px; }
+.ws-parallel-clear { border: none; background: none; color: var(--cool); font-size: 10.5px; cursor: pointer; }
+.ws-parallel-clear:hover { text-decoration: underline; }
+.ws-parallel-list { max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+.rt-task { padding: 7px 8px; border-radius: 9px; margin: 0 3px 5px; background: rgba(148,163,184,.07); }
+.rt-task.rt-running { background: color-mix(in srgb, var(--cool) 10%, transparent); }
+.rt-top { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink); }
+.rt-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
+.rt-running .rt-dot { background: #a855f7; box-shadow: 0 0 8px rgba(168,85,247,.6); animation: rt-pulse 1.4s ease-in-out infinite; }
+.rt-completed .rt-dot { background: #34d399; }
+.rt-failed .rt-dot, .rt-cancelled .rt-dot { background: #f87171; }
+@keyframes rt-pulse { 0%,100%{opacity:.55} 50%{opacity:1} }
+.rt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-status { font-size: 10px; color: var(--muted); }
+.rt-bar { height: 4px; border-radius: 999px; background: var(--line-strong); margin-top: 6px; overflow: hidden; }
+.rt-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg,#7c3aed,#c084fc); transition: width .3s ease; }
+.rt-completed .rt-fill { background: #34d399; }
+.rt-failed .rt-fill, .rt-cancelled .rt-fill { background: #f87171; }
+.rt-detail { margin-top: 4px; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,449 @@
+/* ============================================================================
+ * Ella · Liquid Glass UI（液态玻璃效果层）
+ * ----------------------------------------------------------------------------
+ * 目标：在 Ella 现有深色/多主题 UI 上叠加 iOS 26/27 风格的液态玻璃质感。
+ * 原理：SVG feDisplacementMap（边缘折射/放大）+ backdrop-filter（磨砂/饱和）
+ *       + 双层高光边框 + 镜面光斑。参考 liquid_glass_widgets / liquid_glass_easy
+ *       的物理参数（IOR、色散、连续圆角 squircle、双 specular），
+ *       采用 Web 可用的等价实现。
+ *
+ * 设计原则（务必保留）：
+ *  - 纯叠加层：只改视觉，不改任何 DOM 结构 / 交互 / JS 逻辑。
+ *  - 可一键关闭：body.lg-off 下所有效果失效，回到原始 UI。
+ *  - 可降级：不支持 backdrop-filter 的浏览器自动退回不透明磨砂。
+ *  - 尊重无障碍：prefers-reduced-transparency / prefers-contrast 自动降级。
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 1. 全局液态玻璃参数（可调）
+ * ------------------------------------------------------------------------- */
+:root {
+  --lg-blur: 30px;                       /* 磨砂模糊强度 */
+  --lg-saturate: 205%;                   /* 饱和度补偿：blur 会洗掉颜色，需拉回 */
+  --lg-refract: 18;                      /* 边缘折射位移（feDisplacementMap scale） */
+  /* 玻璃本体：适配深色科技风，不透明度比早期 7.5% 提高以显出厚度，
+     但低于彩色壁纸演示的 16%，避免深色主题发白。带一丝冷蓝色相。 */
+  --lg-tint: rgba(198, 220, 255, 0.115);
+  --lg-tint-strong: rgba(198, 220, 255, 0.17);
+  --lg-rim: rgba(255, 255, 255, 0.52);   /* 主高光边（取背景色的镜面反射） */
+  --lg-rim-soft: rgba(255, 255, 255, 0.22); /* 次高光边 */
+  --lg-shadow: 0 12px 40px rgba(0, 0, 0, 0.34), 0 2px 10px rgba(0, 0, 0, 0.20);
+  --lg-inset: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.05);
+  --lg-radius: 24px;
+  --lg-shine-opacity: 0.85;              /* 镜面光斑强度 */
+}
+
+/* 亮色主题下自动调整色调 */
+[data-theme="arctic"] {
+  --lg-tint: rgba(255, 255, 255, 0.42);
+  --lg-tint-strong: rgba(255, 255, 255, 0.60);
+  --lg-rim: rgba(255, 255, 255, 0.75);
+  --lg-rim-soft: rgba(255, 255, 255, 0.45);
+  --lg-shadow: 0 10px 34px rgba(30,45,65,0.14), 0 2px 8px rgba(30,45,65,0.08);
+  --lg-inset: inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -1px 0 rgba(0,0,0,0.05);
+}
+[data-theme="sand"] {
+  --lg-tint: rgba(255, 252, 244, 0.40);
+  --lg-tint-strong: rgba(255, 252, 244, 0.58);
+  --lg-rim: rgba(255, 255, 255, 0.68);
+  --lg-rim-soft: rgba(120, 90, 60, 0.18);
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. 玻璃材质 mixin（通过工具类复用）
+ *    .lg          —— 基础玻璃面
+ *    .lg-bar      —— 浮动的栏 / 导航（更高不透明度，保证文字对比）
+ *    .lg-chip     —— 小控件（按钮/标签/胶囊）
+ *    .lg-refract  —— 额外开启边缘折射滤镜（用于主面板/弹窗）
+ * ------------------------------------------------------------------------- */
+.lg,
+.lg-bar,
+.lg-chip,
+.lg-refract {
+  background: var(--lg-tint);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  border: 1px solid var(--lg-rim-soft);
+  box-shadow: var(--lg-shadow), var(--lg-inset);
+  position: relative;
+}
+
+/* 顶部镜面高光 + 底部冷色反光（iOS 玻璃的“双层光”特征） */
+.lg::before,
+.lg-bar::before,
+.lg-chip::before,
+.lg-refract::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg,
+      rgba(255,255,255,0.26) 0%,
+      rgba(255,255,255,0.05) 18%,
+      transparent 55%),
+    radial-gradient(130% 90% at 12% -12%,
+      rgba(255,255,255,calc(0.34 * var(--lg-shine-opacity))) 0%,
+      transparent 42%),
+    radial-gradient(90% 70% at 92% 108%,
+      rgba(120,180,255,calc(0.18 * var(--lg-shine-opacity))) 0%,
+      transparent 48%);
+  mix-blend-mode: screen;
+  opacity: var(--lg-shine-opacity);
+}
+.lg-refract::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 1px solid var(--lg-rim);
+  -webkit-mask: linear-gradient(180deg, #000 0%, transparent 42%);
+  mask: linear-gradient(180deg, #000 0%, transparent 42%);
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. 应用到 Ella 的实际组件（覆盖，不新增 DOM）
+ *    这些选择器全部来自现有 styles.css。
+ * ------------------------------------------------------------------------- */
+
+/* 3.1 主控制台输入框 —— 最显眼的玻璃面 */
+.console {
+  background: color-mix(in srgb, var(--console-bg) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+  backdrop-filter: blur(26px) saturate(180%) !important;
+  border: 1px solid var(--lg-rim) !important;
+  box-shadow:
+    var(--lg-shadow),
+    var(--lg-inset),
+    0 0 0 1px rgba(255,255,255,0.03) !important;
+  overflow: hidden;
+}
+.console::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,0.10), transparent 55%);
+  opacity: var(--lg-shine-opacity);
+}
+
+/* 3.2 设置弹窗 —— 大块面板，边缘折射最明显 */
+.settings-modal {
+  -webkit-backdrop-filter: blur(30px) saturate(185%) !important;
+  backdrop-filter: blur(30px) saturate(185%) !important;
+  background: color-mix(in srgb, var(--panel) 78%, transparent) !important;
+  border: 1px solid var(--lg-rim) !important;
+  box-shadow:
+    0 24px 70px rgba(0,0,0,0.42),
+    0 4px 14px rgba(0,0,0,0.22),
+    var(--lg-inset) !important;
+  border-radius: 20px;
+}
+.settings-overlay {
+  -webkit-backdrop-filter: blur(6px) saturate(120%);
+  backdrop-filter: blur(6px) saturate(120%);
+}
+
+/* 3.3 设置页输入框 / 下拉框 / 滑块 */
+.settings-input,
+.settings-secret-wrap,
+select,
+input[type="text"],
+input[type="password"] {
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  background: color-mix(in srgb, var(--bg-deep) 55%, transparent) !important;
+  border: 1px solid var(--line-strong) !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.18), var(--lg-inset);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.settings-input:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+select:focus {
+  border-color: var(--lg-rim) !important;
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.06), var(--lg-inset) !important;
+  outline: none;
+}
+
+/* 3.4 按钮（设置保存 / 通用按钮 / 语音按钮等） */
+.settings-save-btn,
+.settings-row-action,
+button {
+  background: color-mix(in srgb, var(--panel-raised) 70%, transparent) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset), 0 2px 8px rgba(0,0,0,0.14);
+  transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+button:hover {
+  border-color: var(--lg-rim) !important;
+  box-shadow: var(--lg-inset), 0 4px 14px rgba(0,0,0,0.20);
+}
+button:active { transform: scale(0.975); }
+/* 主色调按钮保留强调色，只叠玻璃质感 */
+.settings-save-btn {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--warm) 88%, white 12%),
+    var(--warm)) !important;
+  color: #1a1206;
+  border-color: rgba(255,255,255,0.35) !important;
+  box-shadow: var(--lg-inset), 0 4px 16px color-mix(in srgb, var(--warm) 30%, transparent);
+}
+
+/* 3.5 侧边面板 / 各类功能卡片 / 弹层 */
+.panel,
+.hotspot-panel,
+.music-panel,
+.doc-panel,
+.person-card-panel,
+.knowledge-cortex-panel,
+.aivideo-panel,
+.image-panel,
+.physics-panel,
+.wechat-popup,
+.feishu-popup,
+.chat-drop-overlay-card,
+.brain-ui-arrival-card,
+.jarvis-orb-card {
+  -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
+  backdrop-filter: blur(24px) saturate(170%) !important;
+  background: color-mix(in srgb, var(--panel) 74%, transparent) !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-shadow), var(--lg-inset) !important;
+}
+
+/* 3.6 标签页 / 导航胶囊 / 小卡片 */
+.settings-nav,
+.settings-tab,
+.panel-tab,
+.dp-tab,
+.dp-chip,
+.hs-bar,
+.hs-feed-bar,
+.hs-stats-bar,
+.hs-card,
+.hs-list-card,
+.pc-card,
+.settings-config-row,
+.settings-context-value {
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  backdrop-filter: blur(14px) saturate(155%);
+  background: color-mix(in srgb, var(--panel-raised) 62%, transparent) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--lg-inset);
+}
+.settings-nav-item.active,
+.settings-tab.active,
+.panel-tab.active {
+  background: color-mix(in srgb, var(--cool) 22%, transparent) !important;
+  border-color: color-mix(in srgb, var(--cool) 45%, transparent) !important;
+  box-shadow: var(--lg-inset), 0 0 18px color-mix(in srgb, var(--cool) 18%, transparent);
+}
+
+/* 3.7 开关（toggle）—— 玻璃胶囊 */
+.settings-toggle-track {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--lg-inset), inset 0 1px 3px rgba(0,0,0,0.25);
+  border: 1px solid var(--lg-rim-soft);
+}
+
+/* 3.8 小圆形图标按钮（语音/视频/音乐/粒子云对话/设置） */
+.settings-btn,
+.voice-btn,
+.video-btn,
+.music-btn,
+.orb-chat-btn,
+.chat-pin-button,
+.jarvis-orb-btn {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  background: color-mix(in srgb, var(--panel-raised) 58%, transparent) !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset), 0 3px 10px rgba(0,0,0,0.16);
+}
+.voice-btn.active,
+.video-btn.active {
+  border-color: var(--lg-rim) !important;
+  box-shadow: var(--lg-inset), 0 0 20px color-mix(in srgb, var(--cool) 26%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. 边缘折射滤镜注入（SVG feDisplacementMap）
+ *    只在 .lg-refract 元素上通过 filter 使用；仅在 Chromium/WebKit 生效。
+ *    滤镜定义由 liquid-glass.js 注入到文档（避免污染 HTML）。
+ * ------------------------------------------------------------------------- */
+@supports (backdrop-filter: blur(1px)) {
+  .console,
+  .settings-modal {
+    /* 折射滤镜为可选增强：JS 注入后通过属性开启，避免影响不支持的浏览器 */
+  }
+  body.lg-refract-on .console,
+  body.lg-refract-on .settings-modal {
+    /* 由 JS 设置的 --lg-filter-url 提供，若未注入则为空（无副作用） */
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. 降级与无障碍
+ * ------------------------------------------------------------------------- */
+/* 不支持 backdrop-filter：退回更实色的磨砂，保证可读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .console, .settings-modal, .panel, .settings-nav, button {
+    background: color-mix(in srgb, var(--panel) 94%, #000) !important;
+  }
+}
+/* 用户要求降低透明度：关掉玻璃，用近似实色 */
+@media (prefers-reduced-transparency: reduce) {
+  body .console, body .settings-modal, body .panel, body button {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--panel) 96%, #000) !important;
+  }
+}
+/* 高对比度：加实边缘 */
+@media (prefers-contrast: more) {
+  .console, .settings-modal, .panel, button {
+    border: 1px solid var(--ink) !important;
+  }
+}
+/* 一键关闭：body.lg-off 时全部失效，回到原始 UI */
+body.lg-off .console,
+body.lg-off .settings-modal,
+body.lg-off .panel,
+body.lg-off button,
+body.lg-off input,
+body.lg-off select {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. 动态背景增强（可选）：给控制台后方加一层流动的彩色光晕，
+ *    让玻璃的折射/磨砂“有东西可折”，否则纯黑背景看不出玻璃质感。
+ *    用极低透明度的 fixed 渐变，不影响内容与性能。
+ * ------------------------------------------------------------------------- */
+/* 适配深色应用的“弥散极光”：用主题变量取色，跟随 7 套主题自动变色。
+   比早期版本浓度更高、面积更大，足以让玻璃磨砂/折射显现，
+   但仍是低饱和柔光，不破坏 Ella 克制的科技风。 */
+body.lg-ambient::after {
+  content: "";
+  position: fixed;
+  inset: -10%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(42% 46% at 16% 12%, color-mix(in srgb, var(--cool) 44%, transparent), transparent 66%),
+    radial-gradient(40% 44% at 86% 84%, color-mix(in srgb, var(--warm) 34%, transparent), transparent 66%),
+    radial-gradient(46% 40% at 60% 46%, color-mix(in srgb, #a855f7 26%, transparent), transparent 64%),
+    radial-gradient(34% 32% at 30% 82%, color-mix(in srgb, #22d3ee 22%, transparent), transparent 68%),
+    radial-gradient(30% 28% at 78% 20%, color-mix(in srgb, #ff6ec7 16%, transparent), transparent 68%);
+  filter: blur(22px);
+  opacity: 1;
+  animation: lg-ambient-drift 20s ease-in-out infinite alternate;
+}
+@keyframes lg-ambient-drift {
+  0%   { transform: translate3d(0,0,0) scale(1); }
+  100% { transform: translate3d(2%, -1.5%, 0) scale(1.07); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.lg-ambient::after { animation: none; }
+}
+
+/* ==========================================================================
+ * 7. 液态玻璃分段切换滑块（lg-segment.js 配套样式）
+ *    三层：填充(底 z1) → 文字/图标(中 z4) → 边框(顶 z5)
+ *    色散只在边框描边、中间透明不盖字；拖动时高度放大 1.24/宽度不变。
+ * ========================================================================== */
+:root {
+  --lgseg-tint: color-mix(in srgb, var(--cool) 10%, transparent);
+  --lgseg-hi: rgba(255,255,255,.16);
+  --lgseg-hi2: rgba(255,255,255,.03);
+  --lgseg-blur: 3px;
+  --lgseg-border: 0.6px;
+}
+[data-theme="arctic"], [data-theme="sand"] {
+  --lgseg-tint: rgba(255,255,255,.10);
+  --lgseg-hi: rgba(255,255,255,.30);
+  --lgseg-hi2: rgba(255,255,255,.05);
+}
+
+/* 容器：建立层叠上下文 */
+.lg-seg { position: relative; isolation: isolate; }
+
+/* 两个位移层：填充在下、边框在上，同步移动 */
+.lg-fill-wrap, .lg-ring-wrap {
+  position: absolute; left: 0; width: 0;
+  border-radius: 999px; pointer-events: none;
+  transition: transform .5s cubic-bezier(.34,1.35,.5,1), width .5s cubic-bezier(.34,1.35,.5,1);
+}
+.lg-fill-wrap { z-index: 1; }
+.lg-ring-wrap { z-index: 5; }
+.lg-fill, .lg-ring {
+  position: absolute; inset: 0; border-radius: inherit;
+  transform-origin: center center;
+  transition: transform .3s cubic-bezier(.3,1.35,.45,1);
+}
+/* 填充层：磨砂底 + 极淡 tint + 镜面高光；不碰文字 */
+.lg-fill {
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--lgseg-hi), var(--lgseg-hi2)), var(--lgseg-tint);
+  -webkit-backdrop-filter: blur(var(--lgseg-blur)) saturate(160%);
+  backdrop-filter: blur(var(--lgseg-blur)) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 var(--lgseg-hi),
+    inset 0 -1px 1px rgba(127,127,127,.14),
+    0 4px 16px rgba(0,0,0,.16),
+    0 0 18px color-mix(in srgb, var(--cool) 20%, transparent);
+}
+.lg-fill::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(130% 80% at 16% -14%, rgba(255,255,255,.26), transparent 48%);
+  mix-blend-mode: screen;
+}
+/* 主题色点填充：盖住原色点底，让玻璃透出主题色 */
+.theme-switcher .lg-fill {
+  background: linear-gradient(180deg, var(--lgseg-hi), var(--lgseg-hi2)),
+              color-mix(in srgb, var(--cool) 16%, transparent);
+}
+/* 边框层：细边 + 色散描边（只描边不盖字），整块是拖拽手柄 */
+.lg-ring {
+  border: var(--lgseg-border) solid color-mix(in srgb, var(--lg-rim, rgba(255,255,255,.6)) 55%, transparent);
+  pointer-events: auto; cursor: grab;
+}
+.lg-ring::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  padding: 0.6px;
+  background: linear-gradient(135deg,
+    rgba(120,220,255,.7), rgba(255,255,255,.08) 40%,
+    rgba(200,140,255,.5) 75%, rgba(255,200,140,.45));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude; opacity: .5;
+}
+/* 选项文字/图标：中层 z4，永远清晰 */
+.lg-seg-item { position: relative; z-index: 4; }
+.theme-switcher .theme-dot.lg-seg-item.active { position: relative; z-index: 4; }
+.dp-tabs .dp-tab.lg-seg-item.dp-tab-active { position: relative; z-index: 4; }
+/* 拖动：高度放大 1.24，宽度不变 */
+.theme-switcher .lg-fill.dragging, .theme-switcher .lg-ring.dragging,
+.dp-tabs .lg-fill.dragging, .dp-tabs .lg-ring.dragging { transform: scale(1, 1.24); }
+.lg-ring.dragging { cursor: grabbing; transition: transform .18s ease-out; }
+/* 切换脉冲 */
+.lg-fill.tap, .lg-ring.tap { animation: lgsegTap .5s cubic-bezier(.3,1.15,.45,1); }
+@keyframes lgsegTap { 0%{transform:scale(1,1)} 40%{transform:scale(1,1.12)} 100%{transform:scale(1,1)} }
+.lg-fill.morph, .lg-ring.morph { animation: lgsegMorph .5s cubic-bezier(.3,1.15,.45,1); }
+@keyframes lgsegMorph { 0%{transform:scale(1,1.24)} 60%{transform:scale(.98,1.03)} 100%{transform:scale(1,1)} }
+
+/* 一键关闭：滑块隐藏，控件回到原始样式 */
+body.lg-off .lg-fill-wrap, body.lg-off .lg-ring-wrap { display: none !important; }
+/* 降级：减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  .lg-fill-wrap, .lg-ring-wrap, .lg-fill, .lg-ring { transition: none !important; animation: none !important; }
+}

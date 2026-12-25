@@ -1,0 +1,7 @@
+{
+  "backend": "embedded",
+  "chromePath": "",
+  "edgePath": "",
+  "chromePort": 9222,
+  "edgePort": 9223
+}

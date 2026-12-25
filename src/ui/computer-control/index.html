@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>Ella · 电脑控制</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  background: transparent;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+body {
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* ── 悬浮窗主体：深色液态玻璃 ── */
+.hud {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 12, 18, 0.82);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255,255,255,0.03) inset;
+  -webkit-app-region: drag;
+}
+
+/* ── 顶部标题栏 ── */
+.hud-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px 8px 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  -webkit-app-region: drag;
+}
+
+.hud-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.88);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-sub {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.38);
+  letter-spacing: 0.4px;
+}
+
+.hud-head-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+/* 状态灯 */
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: rgba(140, 140, 150, 0.7);
+  box-shadow: 0 0 6px rgba(140,140,150,0.5);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+  flex-shrink: 0;
+}
+.status-dot.connected { background: #4ade80; box-shadow: 0 0 8px rgba(74, 222, 128, 0.75); }
+.status-dot.busy    { background: #f5b446; box-shadow: 0 0 8px rgba(245, 180, 70, 0.8); animation: pulse 1.1s ease-in-out infinite; }
+.status-dot.error   { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.8); }
+.status-dot.fallback { background: #fbbf24; box-shadow: 0 0 8px rgba(251, 191, 36, 0.75); }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.status-text {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.55);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+/* 关闭按钮 */
+.icon-btn {
+  width: 17px; height: 17px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 9px; line-height: 1;
+  cursor: pointer;
+  border: none;
+  transition: background 0.15s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+.icon-btn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.icon-btn.stop:hover { background: rgba(248, 113, 113, 0.85); color: #fff; }
+
+/* ── 屏幕预览区 ── */
+.viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.viewport img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: none;
+  cursor: crosshair;
+}
+.viewport img.visible { display: block; }
+
+.viewport-empty {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.28);
+  letter-spacing: 0.5px;
+  text-align: center;
+  line-height: 1.7;
+  padding: 0 16px;
+}
+.viewport-empty.hidden { display: none; }
+
+/* 预览右上角时间戳 */
+.viewport-time {
+  position: absolute;
+  right: 5px; bottom: 4px;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.4);
+  font-variant-numeric: tabular-nums;
+  background: rgba(0,0,0,0.45);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* ── 主体区 ── */
+.hud-body {
+  padding: 9px 11px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 当前动作行 */
+.current-action {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 15px;
+}
+.current-action .k { color: rgba(245, 180, 70, 0.85); }
+
+/* 任务列表 */
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 74px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.15) transparent;
+}
+.task-list::-webkit-scrollbar { width: 3px; }
+.task-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+
+.task-item {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.045);
+  border-left: 2px solid rgba(245, 180, 70, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-item.done { border-left-color: rgba(74, 222, 128, 0.6); color: rgba(255,255,255,0.38); text-decoration: line-through; }
+.task-item.running { border-left-color: rgba(245, 180, 70, 0.9); color: rgba(255,255,255,0.72); }
+
+/* 指令输入 */
+.cmd-row {
+  display: flex;
+  gap: 5px;
+  -webkit-app-region: no-drag;
+}
+
+.cmd-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 6px 9px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 10.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.cmd-input::placeholder { color: rgba(255, 255, 255, 0.26); }
+.cmd-input:focus { border-color: rgba(245, 180, 70, 0.5); background: rgba(255, 255, 255, 0.09); }
+
+.cmd-btn {
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 180, 70, 0.32);
+  background: rgba(245, 180, 70, 0.16);
+  color: rgba(255, 214, 140, 0.95);
+  font-size: 10px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+  flex-shrink: 0;
+}
+.cmd-btn:hover { background: rgba(245, 180, 70, 0.28); }
+.cmd-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* 提示行 */
+.hint-line {
+  font-size: 8.5px;
+  color: rgba(255, 255, 255, 0.26);
+  letter-spacing: 0.3px;
+  line-height: 1.5;
+  -webkit-app-region: no-drag;
+}
+.hint-line b { color: rgba(255, 255, 255, 0.42); font-weight: 500; }
+
+/* 折叠把手：点击展开/收起详细区 */
+.handle {
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  opacity: 0.4;
+  transition: opacity 0.15s ease;
+}
+.handle:hover { opacity: 0.75; }
+.handle i {
+  display: block;
+  width: 22px; height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.hud.collapsed .viewport,
+.hud.collapsed .hud-body { display: none; }
+.hud.collapsed { width: 200px; }
+</style>
+</head>
+<body>
+<div class="hud" id="hud">
+  <div class="hud-head">
+    <span class="hud-title"><span class="status-dot" id="dot"></span>电脑控制</span>
+    <span class="hud-sub" id="provider">OpenSkydive</span>
+    <div class="hud-head-right">
+      <span class="status-text" id="status">未连接</span>
+      <button class="icon-btn stop" id="btn-stop" title="紧急停止 (Esc)">■</button>
+      <button class="icon-btn" id="btn-close" title="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <img id="shot" alt="屏幕预览" />
+    <div class="viewport-empty" id="empty">尚无画面，点击「观察」抓取屏幕</div>
+    <div class="viewport-time" id="vt"></div>
+  </div>
+
+  <div class="hud-body">
+    <div class="current-action" id="action"></div>
+    <div class="task-list" id="tasks"></div>
+    <div class="cmd-row">
+      <input class="cmd-input" id="cmd" type="text" placeholder="告诉 Ella 要在电脑上做什么…" />
+      <button class="cmd-btn" id="btn-send">执行</button>
+      <button class="cmd-btn" id="btn-observe">观察</button>
+    </div>
+    <div class="hint-line"><b>Enter</b> 执行 · <b>观察</b> 抓一帧屏幕 · <b>点击预览图=点击屏幕</b> · <b>Esc</b> 紧急停止</div>
+  </div>
+
+  <div class="handle" id="handle"><i></i></div>
+</div>
+
+<script>
+(function () {
+  const api = window.ellaComputerControl || null;
+  const $ = (id) => document.getElementById(id);
+
+  const dot = $('dot'), statusEl = $('status'), providerEl = $('provider');
+  const shot = $('shot'), empty = $('empty'), vt = $('vt');
+  const actionEl = $('action'), tasksEl = $('tasks');
+  const cmd = $('cmd'), btnSend = $('btn-send'), btnObserve = $('btn-observe');
+  const btnStop = $('btn-stop'), btnClose = $('btn-close'), handle = $('handle');
+  const hud = $('hud');
+
+  function setStatus(state, text) {
+    dot.className = 'status-dot' + (state ? ' ' + state : '');
+    statusEl.textContent = text || '';
+  }
+
+  function renderTasks(list) {
+    if (!Array.isArray(list) || !list.length) { tasksEl.innerHTML = ''; return; }
+    tasksEl.innerHTML = list.map((t) => {
+      const cls = t.state === 'done' ? 'done' : (t.state === 'running' ? 'running' : '');
+      const label = (t.label || t.text || '').slice(0, 80);
+      return '<div class="task-item ' + cls + '">' + escapeHtml(label) + '</div>';
+    }).join('');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[c]);
+  }
+
+  const DEFAULT_EMPTY_TEXT = '尚无画面，点击「观察」抓取屏幕';
+
+  function applyState(s) {
+    if (!s) return;
+    const fallback = s.mode === 'fallback' || s.supported === false;
+    if (fallback) {
+      // Linux 降级模式：仍正常显示截图与点击控制，仅标注状态。
+      const err = s.statusState === 'error' || s.status === 'fallback-error';
+      setStatus(err ? 'error' : 'fallback', err ? '降级模式·截图失败' : '降级模式·键鼠控制');
+      providerEl.textContent = '键鼠控制（降级）';
+    } else {
+      if (s.provider) providerEl.textContent = s.provider;
+      if (s.status) setStatus(s.statusState || '', s.status);
+    }
+    if (s.frame === null && fallback && s.message) {
+      empty.textContent = s.message;
+    } else {
+      empty.textContent = DEFAULT_EMPTY_TEXT;
+    }
+    if (typeof s.action === 'string') {
+      actionEl.innerHTML = s.action ? '<span class="k">▸</span> ' + escapeHtml(s.action) : '';
+    }
+    if (s.tasks) renderTasks(s.tasks);
+    if (s.frame) {
+      // 自动识别图片格式：优先用后端给的 mime，否则从 base64 文件头判断
+      // （MCP observe 返回 JPEG，内置执行器可能返回 PNG）。
+      let mime = s.mime || '';
+      if (!mime) {
+        if (/^iVBOR/.test(s.frame)) mime = 'image/png';
+        else if (/^\/9j\//.test(s.frame)) mime = 'image/jpeg';
+        else if (/^R0lGOD/.test(s.frame)) mime = 'image/gif';
+        else mime = 'image/jpeg';
+      }
+      shot.src = 'data:' + mime + ';base64,' + s.frame;
+      shot.classList.add('visible');
+      empty.classList.add('hidden');
+      vt.textContent = s.frameTime || '';
+    } else if (s.frame === null) {
+      shot.classList.remove('visible');
+      empty.classList.remove('hidden');
+      vt.textContent = '';
+    }
+  }
+
+  // ── 主进程事件 ──
+  if (api && api.onState) api.onState(applyState);
+  if (api && api.onLog) {
+    api.onLog((line) => {
+      if (!line) return;
+      actionEl.innerHTML = '<span class="k">▸</span> ' + escapeHtml(line);
+    });
+  }
+  if (api && api.ready) api.ready();
+
+  // ── 交互 ──
+  btnSend.addEventListener('click', () => {
+    const text = cmd.value.trim();
+    if (!text || !api) return;
+    api.send(text);
+    cmd.value = '';
+    cmd.focus();
+  });
+
+  cmd.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); btnSend.click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (api) api.stop(); }
+  });
+
+  btnObserve.addEventListener('click', () => { if (api) api.observe(); });
+  // 点击预览图 → 按比例换算成真实屏幕坐标 → 执行 click
+  shot.addEventListener('click', (e) => {
+    if (!api || !shot.classList.contains('visible')) return;
+    const rect = shot.getBoundingClientRect();
+    const x = Math.round((e.clientX - rect.left) / rect.width * shot.naturalWidth);
+    const y = Math.round((e.clientY - rect.top) / rect.height * shot.naturalHeight);
+    api.action({ action: 'click', x, y });
+    setStatus('busy', '点击中');
+  });
+  btnStop.addEventListener('click', () => { if (api) api.stop(); });
+  btnClose.addEventListener('click', () => { if (api) api.close(); });
+  handle.addEventListener('click', () => hud.classList.toggle('collapsed'));
+
+  // 失焦自动收起详情区（像 focus-banner 那样省空间），但保持标题可见
+  window.addEventListener('blur', () => {
+    if (!hud.classList.contains('collapsed')) hud.classList.add('collapsed');
+  });
+  hud.addEventListener('mouseenter', () => {
+    if (hud.classList.contains('collapsed')) hud.classList.remove('collapsed');
+  });
+
+  setStatus('', '等待连接');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ella 代码变更</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #07070b; --panel: #101018; --panel2: #0c0c13; --fg: #f2f1f8;
+    --muted: #9290a4; --border: #262436; --accent: #a855f7;
+    --accent-soft: rgba(168,85,247,.16);
+    --add: #34d399; --add-bg: rgba(52,211,153,.10);
+    --del: #fb7185; --del-bg: rgba(251,113,133,.10);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+  }
+  .topbar {
+    height: 42px; flex: 0 0 42px; display: flex; align-items: center; gap: 10px;
+    padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--panel2); user-select: none;
+  }
+  .brand { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .branch, .workspace {
+    font-size: 11px; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+    max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .stats { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 11.5px; font-family: ui-monospace, Consolas, monospace; }
+  .stats .add { color: var(--add); }
+  .stats .del { color: var(--del); }
+  .btn {
+    height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border);
+    background: rgba(255,255,255,.04); color: var(--fg); font-size: 11.5px; cursor: pointer;
+  }
+  .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .body { flex: 1; min-height: 0; display: flex; }
+  .filelist {
+    width: 260px; flex: 0 0 260px; border-right: 1px solid var(--border);
+    background: var(--panel2); overflow-y: auto; padding: 8px 0;
+  }
+  .list-head {
+    padding: 2px 12px 8px; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
+  }
+  .file {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer;
+    font-size: 12px; border-left: 2px solid transparent;
+  }
+  .file:hover { background: rgba(255,255,255,.04); }
+  .file.active { background: var(--accent-soft); border-left-color: var(--accent); }
+  .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+  .badge {
+    flex: 0 0 auto; width: 17px; height: 17px; border-radius: 4px; display: grid; place-items: center;
+    font-size: 10px; font-weight: 700; font-family: ui-monospace, Consolas, monospace;
+  }
+  .badge.M { background: rgba(251,191,36,.16); color: #fbbf24; }
+  .badge.A { background: var(--add-bg); color: var(--add); }
+  .badge.D { background: var(--del-bg); color: var(--del); }
+  .badge.R { background: var(--accent-soft); color: #c084fc; }
+  .counts { font-size: 10px; font-family: ui-monospace, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+  .counts .add { color: var(--add); }
+  .counts .del { color: var(--del); }
+  .diffpane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .diffhead {
+    height: 36px; flex: 0 0 36px; padding: 0 14px; display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid var(--border); background: var(--panel);
+    font-size: 12px; font-family: ui-monospace, Consolas, monospace; overflow: hidden;
+  }
+  .diffhead .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diff {
+    flex: 1; min-height: 0; overflow: auto; padding: 8px 0 24px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12px; line-height: 1.55;
+  }
+  .line { display: flex; white-space: pre; min-height: 19px; }
+  .line .ln { width: 46px; flex: 0 0 46px; text-align: right; padding-right: 10px; color: #5f5d72; user-select: none; }
+  .line .txt { padding-right: 20px; }
+  .line.add { background: var(--add-bg); color: #a7f3d0; }
+  .line.del { background: var(--del-bg); color: #fecdd3; }
+  .line.hunk { background: rgba(168,85,247,.10); color: #c4b5fd; }
+  .line.meta { color: var(--muted); }
+  .empty {
+    flex: 1; display: grid; place-items: center; text-align: center; padding: 40px;
+    color: var(--muted); font-size: 13px; line-height: 1.8;
+  }
+  .empty strong { color: var(--fg); font-size: 15px; display: block; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand"><span class="dot"></span>代码变更</span>
+    <span class="branch" id="branch"></span>
+    <span class="workspace" id="workspace"></span>
+    <span class="stats" id="stats"></span>
+    <button class="btn" id="refresh-btn" type="button">刷新</button>
+  </div>
+  <div class="body">
+    <div class="filelist" id="filelist"><div class="list-head">变更文件</div><div id="files"></div></div>
+    <div class="diffpane">
+      <div class="diffhead"><span class="path" id="diff-title">选择一个文件查看变更</span><button class="btn" id="open-file-btn" type="button" hidden>在文件面板打开</button></div>
+      <div class="diff" id="diff"></div>
+    </div>
+  </div>
+<script>
+  let current = null
+  let data = null
+  const $ = id => document.getElementById(id)
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  }
+
+  function renderDiff(file) {
+    current = file
+    $('diff-title').textContent = file ? `${file.status} · ${file.path}` : '选择一个文件查看变更'
+    $('open-file-btn').hidden = !file || file.status === 'D'
+    const box = $('diff')
+    if (!file) { box.innerHTML = '<div class="empty">选择左侧文件查看代码变更</div>'; return }
+    const lines = String(file.diff || '').split('\n')
+    let oldNo = 0, newNo = 0
+    box.innerHTML = lines.map(line => {
+      let cls = 'line', left = '', right = ''
+      if (line.startsWith('@@')) { cls += ' hunk' }
+      else if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git')) { cls += ' meta' }
+      else if (line.startsWith('+')) { cls += ' add'; newNo += 1; right = newNo }
+      else if (line.startsWith('-')) { cls += ' del'; oldNo += 1; left = oldNo }
+      else if (!line.startsWith('\\')) { oldNo += 1; newNo += 1; left = oldNo; right = newNo }
+      return `<div class="${cls}"><span class="ln">${left}</span><span class="ln">${right}</span><span class="txt">${escapeHtml(line) || ' '}</span></div>`
+    }).join('')
+  }
+
+  function render() {
+    const files = data?.files || []
+    $('branch').textContent = data?.branch ? `⎇ ${data.branch}` : ''
+    $('workspace').textContent = data?.workspace || ''
+    $('stats').innerHTML = files.length
+      ? `<span>${files.length} 个文件</span><span class="add">+${data.summary.additions}</span><span class="del">-${data.summary.deletions}</span>`
+      : ''
+    const list = $('files')
+    list.innerHTML = files.map((f, i) => `
+      <div class="file ${current?.path === f.path ? 'active' : ''}" data-index="${i}">
+        <span class="badge ${f.status}">${f.status}</span>
+        <span class="name" title="${escapeHtml(f.path)}">${escapeHtml(f.path)}</span>
+        <span class="counts"><span class="add">+${f.additions}</span> <span class="del">-${f.deletions}</span></span>
+      </div>`).join('')
+    list.querySelectorAll('.file').forEach(el => el.addEventListener('click', () => renderDiff(files[Number(el.dataset.index)])))
+    if (!files.length) {
+      $('diff').innerHTML = data?.isGitRepo === false
+        ? '<div class="empty"><strong>当前工作空间不是 Git 仓库</strong>在 Git 仓库中打开工作空间后，这里会显示代码变更与逐行 diff。</div>'
+        : '<div class="empty"><strong>暂无代码变更</strong>工作区干净，没有未提交的文件修改。</div>'
+      renderDiff(null)
+    } else {
+      renderDiff(files.find(f => f.path === current?.path) || files[0])
+    }
+  }
+
+  const wsParam = new URLSearchParams(location.search).get('workspace') || ''
+  async function load() {
+    try {
+      const res = await fetch('/api/code-changes' + (wsParam ? `?workspace=${encodeURIComponent(wsParam)}` : ''))
+      data = await res.json()
+      render()
+    } catch (err) {
+      $('diff').innerHTML = `<div class="empty"><strong>加载失败</strong>${escapeHtml(err.message)}</div>`
+    }
+  }
+
+  $('refresh-btn').addEventListener('click', load)
+  $('open-file-btn').addEventListener('click', () => {
+    if (!current || !data?.repoRoot) return
+    const full = `${data.repoRoot}/${current.path}`
+    if (window.ella?.openFileViewer) window.ella.openFileViewer({ path: full, tab: 'files' })
+    else window.open(`/file-viewer?path=${encodeURIComponent(full)}`, '_blank', 'noopener')
+  })
+  load()
+</script>
+</body>
+</html>

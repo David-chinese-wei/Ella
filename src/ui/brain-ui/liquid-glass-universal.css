@@ -1,0 +1,138 @@
+/* ==========================================================================
+ * liquid-glass-universal.css — 通用液态玻璃注入层
+ * 用途：给激活页/调试页/官网/备用主界面等独立 HTML 的「面板/卡片/按钮」
+ *       叠加液态玻璃质感（磨砂模糊 + 饱和补偿 + 细边框高光 + 内阴影）。
+ * 原则：只加玻璃质感，不改页面整体背景色、不改文字颜色；
+ *       用 color-mix 引用各页面已有变量降低不透明度，让背后内容透出。
+ * 可一键关闭：body.lg-off 下全部失效。
+ * ========================================================================== */
+
+/* ---------- 深色系页面：activation.html / turn-trace.html ---------- */
+body.lg-universal {
+  --lgu-blur: 16px;
+  --lgu-saturate: 1.65;
+}
+
+/* 深色卡片/面板：在原有背景上叠加磨砂与高光（透明度由 color-mix 降低） */
+.lg-universal .row,
+.lg-universal .input-wrap,
+.lg-universal .custom-section,
+.lg-universal .opt-section,
+.lg-universal .intro-day-card,
+.lg-universal .intro-capability-face,
+.lg-universal .intro-capability-back,
+.lg-universal .detect-badge,
+.lg-universal .status,
+.lg-universal .turn,
+.lg-universal .round,
+.lg-universal .msg,
+.lg-universal .meta-bar,
+.lg-universal .performance,
+.lg-universal .perf-metric,
+.lg-universal .perf-table-wrap,
+.lg-universal .legend {
+  -webkit-backdrop-filter: blur(var(--lgu-blur)) saturate(var(--lgu-saturate));
+  backdrop-filter: blur(var(--lgu-blur)) saturate(var(--lgu-saturate));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 6px 20px rgba(0, 0, 0, 0.22);
+  border-color: rgba(150, 180, 225, 0.30) !important;
+}
+/* 让原本不透明的深色卡片透出背景 */
+.lg-universal .row,
+.lg-universal .intro-day-card,
+.lg-universal .intro-capability-face,
+.lg-universal .intro-capability-back {
+  background-color: color-mix(in srgb, rgba(16, 25, 38, 0.94) 68%, transparent) !important;
+}
+.lg-universal .turn,
+.lg-universal .round,
+.lg-universal .msg,
+.lg-universal .perf-metric,
+.lg-universal .performance {
+  background-color: color-mix(in srgb, var(--panel, #14171c) 62%, transparent) !important;
+}
+
+/* 深色按钮：细高光边 + 轻微玻璃 */
+.lg-universal .primary,
+.lg-universal .intro-skip,
+.lg-universal .intro-progress-track {
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- 浅色系页面：systemPrompt.html / website.html ---------- */
+/* 浅色卡片/面板：白色半透明 + 柔和冷高光 */
+.lg-universal .panel,
+.lg-universal .card,
+.lg-universal .stat,
+.lg-universal .shell,
+.lg-universal .axis-card,
+.lg-universal .pulse-card,
+.lg-universal .flow-step,
+.lg-universal .closing-panel,
+.lg-universal .manifest,
+.lg-universal .intro-band {
+  -webkit-backdrop-filter: blur(var(--lgu-blur)) saturate(var(--lgu-saturate));
+  backdrop-filter: blur(var(--lgu-blur)) saturate(var(--lgu-saturate));
+  background-color: color-mix(in srgb, var(--panel, rgba(255, 252, 245, 0.9)) 72%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(120, 100, 70, 0.08),
+    0 10px 30px rgba(84, 56, 31, 0.10);
+  border-color: rgba(255, 255, 255, 0.6) !important;
+}
+/* 官网 nav-inner/footer 玻璃 */
+.lg-universal .nav-inner,
+.lg-universal .footer-inner {
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+/* 浅色按钮 */
+.lg-universal .primary,
+.lg-universal .ghost,
+.lg-universal .actions button {
+  -webkit-backdrop-filter: blur(8px) saturate(1.4);
+  backdrop-filter: blur(8px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px rgba(84, 56, 31, 0.12);
+}
+
+/* ---------- 统一圆角体系（更大更圆润）----------
+   面板/卡片往 18~24px 靠，普通控件 14~16px，小标签 12px；
+   保留 50%/胶囊(999px/99px) 与显式 0 不变。仅作用于玻璃控件，不改布局。 */
+.lg-universal .row,
+.lg-universal .input-wrap,
+.lg-universal .custom-section,
+.lg-universal .opt-section,
+.lg-universal .intro-day-card,
+.lg-universal .intro-capability-face,
+.lg-universal .intro-capability-back,
+.lg-universal .turn,
+.lg-universal .msg,
+.lg-universal .meta-bar,
+.lg-universal .performance,
+.lg-universal .perf-metric,
+.lg-universal .perf-table-wrap,
+.lg-universal .panel,
+.lg-universal .card,
+.lg-universal .stat,
+.lg-universal .axis-card,
+.lg-universal .pulse-card { border-radius: 20px; }
+.lg-universal .detect-badge,
+.lg-universal .status,
+.lg-universal .round,
+.lg-universal .legend,
+.lg-universal .chip,
+.lg-universal .tab { border-radius: 14px; }
+
+/* ---------- 一键关闭 ---------- */
+body.lg-off.lg-universal *,
+body.lg-off.lg-universal {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-universal * { transition: none !important; }
+}

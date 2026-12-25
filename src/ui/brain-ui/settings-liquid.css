@@ -1,0 +1,314 @@
+/* ============================================================================
+ * settings-liquid.css — 设置界面「全域液态玻璃 + 同心圆角」重构
+ * ----------------------------------------------------------------------------
+ * 解决三个视觉顽疾：
+ *  1) 假液态玻璃：只加 backdrop-filter 却保留不透明实心背景 → 玻璃被盖住。
+ *     本层所有面板背景一律 color-mix(..., transparent) 真半透明，配合模糊。
+ *  2) 覆盖率低：原先只有 modal/nav-item/section 有玻璃，中间容器层
+ *     header/body/nav/content/tab/row 全是裸层 → 本层逐层补齐。
+ *  3) 假圆角倒挂：section(24px) 比它的父托盘还圆，且 nav/content/tab/header
+ *     全是 0px 直角 → 圆角贴纸贴在方底上。本层建立同心递减圆角体系：
+ *       modal 28 > nav/content 20 > tab 16 > section 14 > row/控件 12 > 输入 11
+ *     并让 nav/content/tab 内缩留白，彻底消除「底层方角填住上层圆角」。
+ * 复用 liquid-glass.css 的 --lg-* / --panel-* / --r-* 变量，自动适配深/亮/沙主题。
+ * 纯视觉叠加，不触及 DOM 与交互；body.lg-off 时整体回归朴素。
+ * ============================================================================ */
+
+/* ── 0. 顶层：设置弹窗本身（真玻璃 + 28px 主圆角） ── */
+.settings-modal {
+  --set-r: 28px;
+  border-radius: var(--set-r) !important;
+  background: color-mix(in srgb, var(--panel) 50%, transparent) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(195%) !important;
+  backdrop-filter: blur(42px) saturate(195%) !important;
+  border: 1px solid var(--lg-rim) !important;
+  box-shadow:
+    0 30px 92px rgba(0, 0, 0, 0.46),
+    0 8px 22px rgba(0, 0, 0, 0.24),
+    var(--lg-inset) !important;
+  overflow: hidden !important;
+}
+/* 顶部镜面高光弧线 —— 玻璃「厚度」 */
+.settings-modal::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 8%; right: 8%;
+  height: 1px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--lg-rim), transparent);
+  opacity: 0.75;
+}
+
+/* ── 1. 标题栏：顶部同心圆角 + 玻璃，不再是一条裸色带 ── */
+.settings-header {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  border-radius: var(--set-r) var(--set-r) 0 0 !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel-raised) 44%, transparent),
+    color-mix(in srgb, var(--panel-raised) 16%, transparent)
+  ) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset);
+}
+
+/* ── 2. 主体：两栏之间留出玻璃托盘间隙，圆角层不再贴边 ── */
+.settings-body {
+  gap: 10px;
+  padding: 10px 10px 10px;
+  background: transparent;
+}
+
+/* ── 3. 左侧导航：内缩玻璃栏 + 20px 圆角（消除填方 modal 圆角） ── */
+.settings-nav {
+  border-radius: 20px !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  background: color-mix(in srgb, var(--panel) 32%, transparent) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(155%);
+  box-shadow: var(--lg-inset), 0 4px 16px rgba(0, 0, 0, 0.08);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.settings-nav-item {
+  position: relative;
+  overflow: hidden;
+  margin: 1px 6px;
+  border-radius: 12px !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  background: color-mix(in srgb, var(--panel-raised) 46%, transparent) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: var(--lg-inset);
+  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.5, 1),
+    border-color 0.25s, box-shadow 0.25s, background 0.25s, color 0.25s !important;
+}
+/* 镜面高光扫过（专项 .lg-fill::before 的等价实现） */
+.settings-nav-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(130% 80% at 16% -14%, var(--lg-rim-soft), transparent 48%);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+.settings-nav-item > * { position: relative; z-index: 1; }
+.settings-nav-item:hover {
+  transform: translateX(2px);
+  border-color: var(--lg-rim) !important;
+  box-shadow: var(--lg-inset), 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+.settings-nav-item.active {
+  color: var(--cool) !important;
+  border-color: color-mix(in srgb, var(--cool) 62%, var(--lg-rim)) !important;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--cool) 30%, transparent),
+    color-mix(in srgb, var(--cool) 8%, transparent)) !important;
+  box-shadow:
+    var(--lg-inset),
+    0 0 0 0.6px color-mix(in srgb, var(--cool) 42%, transparent),
+    0 4px 18px color-mix(in srgb, var(--cool) 26%, transparent);
+}
+/* 选中态左侧指示条（对齐专项的色条强调） */
+.settings-nav-item.active::after {
+  content: "";
+  position: absolute;
+  left: 0; top: 22%; bottom: 22%;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--cool), var(--warm));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cool) 70%, transparent);
+  pointer-events: none;
+}
+
+/* ── 4. 右侧内容：20px 玻璃托盘 ── */
+.settings-content {
+  border-radius: 20px !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  background: color-mix(in srgb, var(--panel) 24%, transparent) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: var(--lg-inset);
+  scrollbar-width: thin;
+}
+/* tab：16px 内嵌托盘，padding 让 section 向内同心收拢 */
+.settings-tab.active {
+  border-radius: 16px !important;
+  padding: 12px !important;
+  background: color-mix(in srgb, var(--panel-raised) 20%, transparent) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  border: 1px solid var(--lg-rim-soft) !important;
+}
+
+/* ── 5. 分区卡片：14px（小于 tab，圆角不再倒挂）+ 顶部高光弧线 ── */
+.settings-section {
+  position: relative;
+  border: 1px solid var(--lg-rim-soft) !important;
+  border-radius: 14px !important;
+  background: color-mix(in srgb, var(--panel-raised) 52%, transparent) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  backdrop-filter: blur(14px) saturate(155%);
+  box-shadow: var(--lg-inset), 0 6px 20px rgba(0, 0, 0, 0.10);
+  overflow: hidden;
+}
+.settings-section::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 10%; right: 10%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--lg-rim), transparent);
+  opacity: 0.55;
+}
+.settings-section > * { position: relative; }
+.settings-section:last-child { border-bottom: 1px solid var(--lg-rim-soft) !important; }
+/* 分区标签：小圆点 + 主色，风格与专项 .sec h2 一致 */
+.settings-section-label {
+  color: var(--cool) !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.06em;
+}
+
+/* ── 6. 设置行：淡玻璃底座，补齐「行与行之间」的覆盖空白 ── */
+.settings-row {
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--panel) 22%, transparent) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%);
+  backdrop-filter: blur(8px) saturate(145%);
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset);
+  padding: 8px 10px !important;
+}
+
+/* ── 7. 主题切换器 / 输入控件：胶囊玻璃 + 主色描边 ── */
+.theme-switcher,
+#theme-switcher {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset);
+}
+.settings-select,
+.settings-input,
+.settings-content select,
+.settings-content textarea {
+  border-radius: 11px !important;
+  border: 1px solid var(--lg-rim-soft) !important;
+  box-shadow: var(--lg-inset);
+}
+.settings-select:focus,
+.settings-input:focus,
+.settings-content select:focus,
+.settings-content textarea:focus {
+  border-color: var(--cool) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cool) 18%, transparent), var(--lg-inset) !important;
+}
+
+/* ============================================================================
+ * ── 8. 亮色主题（arctic / sand）高级感专项 ──
+ * 深色主题的高级感来自：深色底 + 背景彩色光斑透射 + 白色高对比描边。
+ * 亮色主题原本的遮罩是深色 rgba(4,10,20,.58)，把亮色主界面压成灰色，
+ * 玻璃 backdrop-filter 模糊这层灰 → 透出灰蒙蒙一片，没有通透感。
+ * 这里针对性重做亮色的「玻璃背后环境」：
+ *   a) 遮罩改浅冷色半透明，不再把界面压灰；
+ *   b) 玻璃背后注入四色氛围光晕，供 backdrop-filter 折射出彩色；
+ *   c) 描边由纯白改冷蓝，在浅底上重新建立玻璃边缘对比；
+ *   d) 冷调阴影 + 更强色散，提升「浮起来」的厚度感。
+ * ========================================================================== */
+[data-theme="arctic"] .settings-overlay,
+[data-theme="sand"] .settings-overlay {
+  background: rgba(212, 226, 244, 0.42) !important;
+  position: relative;
+  isolation: isolate;
+}
+/* 玻璃背后的彩色氛围光晕 —— 深色主题靠原生壁纸，亮色主题主动补一层 */
+[data-theme="arctic"] .settings-overlay::before,
+[data-theme="sand"] .settings-overlay::before {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(44% 40% at 18% 16%, rgba(96, 165, 250, 0.34), transparent 70%),
+    radial-gradient(40% 38% at 84% 24%, rgba(167, 139, 250, 0.28), transparent 70%),
+    radial-gradient(48% 42% at 64% 86%, rgba(251, 146, 108, 0.22), transparent 70%),
+    radial-gradient(38% 36% at 10% 80%, rgba(52, 211, 180, 0.20), transparent 70%);
+  filter: blur(12px);
+}
+.settings-overlay > .settings-modal { position: relative; z-index: 1; }
+
+/* 冷色描边 + 冷调阴影：在浅底上重建玻璃边缘对比 */
+[data-theme="arctic"] .settings-modal,
+[data-theme="sand"] .settings-modal {
+  border-color: rgba(104, 142, 196, 0.58) !important;
+  box-shadow:
+    0 30px 92px rgba(28, 44, 72, 0.24),
+    0 8px 22px rgba(28, 44, 72, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(104, 142, 196, 0.22) !important;
+}
+[data-theme="arctic"] .settings-nav,
+[data-theme="sand"] .settings-nav,
+[data-theme="arctic"] .settings-content,
+[data-theme="sand"] .settings-content,
+[data-theme="arctic"] .settings-tab.active,
+[data-theme="sand"] .settings-tab.active,
+[data-theme="arctic"] .settings-section,
+[data-theme="sand"] .settings-section,
+[data-theme="arctic"] .settings-row,
+[data-theme="sand"] .settings-row,
+[data-theme="arctic"] .settings-nav-item,
+[data-theme="sand"] .settings-nav-item {
+  border-color: rgba(116, 152, 204, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 3px 14px rgba(30, 50, 80, 0.07) !important;
+}
+/* 亮色选中项：冷蓝色散环 + 柔光，让「选中」也带玻璃折射感 */
+[data-theme="arctic"] .settings-nav-item.active,
+[data-theme="sand"] .settings-nav-item.active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 0 0 0.8px color-mix(in srgb, var(--cool) 58%, transparent),
+    0 4px 18px color-mix(in srgb, var(--cool) 30%, transparent) !important;
+}
+/* 亮色分区顶部高光弧线加冷色，强化彩色折射 */
+[data-theme="arctic"] .settings-section::before,
+[data-theme="sand"] .settings-section::before,
+[data-theme="arctic"] .settings-modal::before,
+[data-theme="sand"] .settings-modal::before {
+  background: linear-gradient(90deg, transparent, rgba(120, 170, 230, 0.85), transparent) !important;
+}
+
+/* ── 一键关闭：body.lg-off 时整体回归朴素（对齐 liquid-glass.css 语义） ── */
+body.lg-off .settings-modal {
+  background: var(--bg1) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.lg-off .settings-header,
+body.lg-off .settings-nav,
+body.lg-off .settings-content,
+body.lg-off .settings-tab.active,
+body.lg-off .settings-section,
+body.lg-off .settings-row,
+body.lg-off .settings-nav-item {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-color: var(--line) !important;
+}
+body.lg-off .settings-modal::before,
+body.lg-off .settings-section::before,
+body.lg-off .settings-nav-item::before,
+body.lg-off .settings-overlay::before { display: none; }
+body.lg-off[data-theme="arctic"] .settings-overlay,
+body.lg-off[data-theme="sand"] .settings-overlay {
+  background: rgba(0, 0, 0, 0.42) !important;
+}

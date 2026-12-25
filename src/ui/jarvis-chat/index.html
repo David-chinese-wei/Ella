@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ella · 粒子云对话</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #eef1f6;
+    --surface: rgba(255, 255, 255, 0.72);
+    --surface-solid: #ffffff;
+    --fg: #1c2430;
+    --muted: #6b7688;
+    --line: rgba(60, 80, 110, 0.14);
+    --accent: #5a7fd6;
+    --accent-soft: rgba(90, 127, 214, 0.12);
+    --user-bg: linear-gradient(135deg, #5a7fd6, #6d8fe0);
+    --jarvis-bg: rgba(255, 255, 255, 0.9);
+    --shadow: 0 10px 30px rgba(30, 45, 75, 0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  /* 白色窗口：粒子云舞台铺纯白，聊天/输入/顶栏为浅色玻璃。
+     （原为透明悬浮桌面，用户要求改为白色背景。） */
+  html, body { background: #ffffff !important; }
+  body {
+    background: #ffffff;
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 38px minmax(180px, 42%) 1fr auto;
+    height: 100vh;
+  }
+
+  /* ── 顶栏 ── */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    min-height: 38px;
+    flex: none;
+    white-space: nowrap;
+    background: rgba(255,255,255,0.6);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  .bar .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #9aa6b8; flex: none;
+  }
+  .bar .dot.live { background: #3ac07a; box-shadow: 0 0 8px rgba(58,192,122,0.6); }
+  .bar .title { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; flex: none; }
+  .bar .subtitle { font-size: 11px; color: var(--muted); flex: none; overflow: hidden; text-overflow: ellipsis; max-width: 118px; }
+  .bar .spacer { flex: 1 1 auto; min-width: 4px; }
+  .bar button {
+    -webkit-app-region: no-drag;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,0.7);
+    color: var(--fg);
+    border-radius: 8px;
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+    cursor: pointer;
+    flex: none;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .bar button:hover { background: #fff; }
+  /* 纯对话模式：隐藏粒子云舞台，对话区占满，顶栏收起/展开按钮高亮 */
+  .app.chat-only { grid-template-rows: 38px 1fr auto; }
+  .app.chat-only .orb-stage { display: none; }
+  #btn-orb-toggle.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ── 粒子云 ── 白色舞台：粒子云铺在纯白底上 */
+  .orb-stage {
+    position: relative;
+    margin: 12px 14px 0;
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #ffffff !important;
+    box-shadow: none;
+  }
+  .orb-stage iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #ffffff !important;
+  }
+
+  /* ── 悬浮控件闲置自动隐藏 ──
+     顶栏按钮 + 舞台悬浮控制条：不触碰 4 秒后淡出，鼠标进入窗口/舞台范围即浮现。 */
+  .bar { transition: opacity .4s ease, transform .4s ease; }
+  body.jc-idle .bar { opacity: 0; pointer-events: none; }
+  /* 顶栏在无操作时也要能拖动窗口：仅淡出按钮，保留 drag 区，故用子元素隐藏 */
+  body.jc-idle .bar button,
+  body.jc-idle .bar .title,
+  body.jc-idle .bar .subtitle,
+  body.jc-idle .bar .dot { opacity: 0; pointer-events: none; }
+  .bar button, .bar .title, .bar .subtitle, .bar .dot { transition: opacity .4s ease; }
+
+  /* ── 对话区 ── */
+  .chat {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scroll-behavior: smooth;
+  }
+  .chat::-webkit-scrollbar { width: 8px; }
+  .chat::-webkit-scrollbar-thumb { background: rgba(90,110,150,0.22); border-radius: 8px; }
+  .msg { display: flex; max-width: 84%; }
+  .msg.user { align-self: flex-end; }
+  .msg.jarvis { align-self: flex-start; }
+  .msg .body {
+    padding: 10px 14px;
+    border-radius: 16px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: 0 2px 10px rgba(30,45,75,0.06);
+  }
+  .msg.user .body {
+    background: var(--user-bg);
+    color: #fff;
+    border-bottom-right-radius: 5px;
+  }
+  .msg.jarvis .body {
+    background: var(--jarvis-bg);
+    color: var(--fg);
+    border-bottom-left-radius: 5px;
+    border: 1px solid var(--line);
+  }
+  .msg .body .who { display: block; font-size: 10px; opacity: 0.6; margin-bottom: 3px; letter-spacing: 0.06em; }
+  .typing .body::after {
+    content: "";
+    display: inline-block;
+    width: 5px; height: 5px; margin-left: 3px;
+    border-radius: 50%; background: var(--muted);
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 0.2 } 50% { opacity: 1 } }
+  .empty-tip {
+    margin: auto;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    opacity: 0.7;
+  }
+
+  /* ── 输入区 ── */
+  .composer {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--line);
+    background: rgba(255,255,255,0.55);
+    backdrop-filter: blur(14px);
+  }
+  .composer .row { display: flex; gap: 10px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1;
+    resize: none;
+    height: 44px;
+    max-height: 120px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--fg);
+    font: inherit;
+    line-height: 1.5;
+    outline: none;
+  }
+  .composer textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .composer .send {
+    height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: filter 0.15s ease, transform 0.15s ease;
+  }
+  .composer .send:hover { filter: brightness(1.06); }
+  .composer .send:active { transform: scale(0.96); }
+  .composer .hint { margin-top: 6px; font-size: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <span class="dot" id="dot"></span>
+    <span class="title">Ella · 粒子云对话</span>
+    <span class="subtitle" id="status">连接中…</span>
+    <span class="spacer"></span>
+    <button type="button" id="btn-orb-toggle" title="收起粒子云，切换为纯对话窗口">收起粒子云</button>
+    <button type="button" id="btn-orb-panel" title="循环切换粒子云造型">换造型</button>
+    <button type="button" id="btn-min" title="最小化">—</button>
+    <button type="button" id="btn-close" title="退出粒子云窗口">✕ 退出</button>
+  </div>
+
+  <div class="orb-stage">
+    <iframe id="orb-frame" src="/src/ui/jarvis-orb/orb.html?embed=1&white=1" title="贾维斯粒子云"></iframe>
+  </div>
+
+  <div class="chat" id="chat">
+    <div class="empty-tip" id="empty-tip">与 Ella 共享同一上下文 · 在这里输入即可对话</div>
+  </div>
+
+  <div class="composer">
+    <div class="row">
+      <textarea id="input" placeholder="给 Ella 发消息…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <button type="button" class="send" id="send">发送</button>
+    </div>
+    <div class="hint">输入框与主界面实时同步 · 上下文共用</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const chatEl = document.getElementById('chat');
+  const emptyTip = document.getElementById('empty-tip');
+  const input = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
+  const dot = document.getElementById('dot');
+  const statusEl = document.getElementById('status');
+  const orbFrame = document.getElementById('orb-frame');
+
+  const DRAFT_KEY = 'ella_shared_input_draft';
+  const UI_CLIENT_ID = 'jarvis-chat-' + Math.random().toString(36).slice(2, 10);
+  const FROM_ID = 'ID:000001';
+  const seenIds = new Set();
+  let lastEventId = '';
+  let liveBubble = null;
+
+  // ── 工具 ──
+  function scrollBottom() { chatEl.scrollTop = chatEl.scrollHeight; }
+  function clearEmpty() { if (emptyTip && emptyTip.isConnected) emptyTip.remove(); }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function textOnly(md) {
+    return String(md || '')
+      .replace(/```[\s\S]*?```/g, m => m.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, ''))
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_~`>#]/g, '');
+  }
+  function makeId() {
+    return 'jc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+  function setStatus(text, live) {
+    statusEl.textContent = text;
+    dot.classList.toggle('live', !!live);
+  }
+
+  // ── 气泡 ──
+  function addBubble(role, text, id) {
+    clearEmpty();
+    if (id) {
+      if (seenIds.has(id)) return null;
+      seenIds.add(id);
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'msg ' + (role === 'user' ? 'user' : 'jarvis');
+    if (id) wrap.dataset.id = id;
+    const body = document.createElement('div');
+    body.className = 'body';
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = role === 'user' ? 'YOU' : (document.title.includes('Ella') ? 'ELLA' : 'JARVIS');
+    body.appendChild(who);
+    const content = document.createElement('div');
+    content.className = 'content';
+    content.textContent = text;
+    body.appendChild(content);
+    wrap.appendChild(body);
+    chatEl.appendChild(wrap);
+    scrollBottom();
+    return wrap;
+  }
+
+  // ── 历史 ──
+  async function loadHistory() {
+    try {
+      const url = new URL('/conversations', location.href);
+      url.searchParams.set('limit', '60');
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      chatEl.innerHTML = '';
+      rows.forEach(r => {
+        if (!r || typeof r.content !== 'string') return;
+        const role = r.role === 'user' ? 'user' : (r.role === 'jarvis' ? 'jarvis' : null);
+        if (!role) return;
+        const id = String(r.id || '');
+        // 不要在这里预先 seenIds.add(id)：addBubble 内部会去重并添加，
+        // 预先加入会让 addBubble 误判为重复而跳过渲染。
+        addBubble(role, r.content, id);
+      });
+      if (chatEl.children.length === 0 && emptyTip) chatEl.appendChild(emptyTip);
+      scrollBottom();
+    } catch (e) {
+      setStatus('历史加载失败', false);
+    }
+  }
+
+  // ── 发送 ──
+  async function sendMessage() {
+    const content = input.value.trim();
+    if (!content) return;
+    input.value = '';
+    try { localStorage.setItem(DRAFT_KEY, ''); } catch (_) {}
+    addBubble('user', content, makeId());
+    liveBubble = addBubble('jarvis', '', makeId());
+    liveBubble.classList.add('typing');
+    liveBubble.querySelector('.content').textContent = '思考中…';
+    scrollBottom();
+    try {
+      const payload = {
+        content,
+        from_id: FROM_ID,
+        client_id: UI_CLIENT_ID,
+        client_message_id: makeId(),
+      };
+      const res = await fetch('/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      setStatus('已发送', true);
+    } catch (e) {
+      if (liveBubble) {
+        liveBubble.classList.remove('typing');
+        liveBubble.querySelector('.content').textContent = '发送失败：' + e.message;
+      }
+      liveBubble = null;
+    }
+  }
+
+  // ── SSE 实时上下文 ──
+  function connectSSE() {
+    const url = new URL('/events', location.href);
+    url.searchParams.set('client_id', UI_CLIENT_ID);
+    if (lastEventId) url.searchParams.set('last_event_id', lastEventId);
+    const es = new EventSource(url);
+    es.onopen = () => {
+      setStatus('已连接 · 上下文同步', true);
+    };
+    es.onmessage = ev => {
+      try { lastEventId = ev.lastEventId || lastEventId; } catch (_) {}
+      let evt;
+      try { evt = JSON.parse(ev.data); } catch { return; }
+      const type = evt.type;
+      const data = evt.data || {};
+      if (type === 'message' && data.from === 'consciousness') {
+        const full = textOnly(data.content);
+        const id = String(data.conversation_id || data.conversationId || '');
+        if (liveBubble) {
+          liveBubble.classList.remove('typing');
+          const c = liveBubble.querySelector('.content');
+          c.textContent = full;
+          if (id) { seenIds.add(id); liveBubble.dataset.id = id; }
+          liveBubble = null;
+        } else {
+          addBubble('jarvis', full, id);
+        }
+        scrollBottom();
+      }
+    };
+    es.onerror = () => {
+      setStatus('重连中…', false);
+      es.close();
+      setTimeout(connectSSE, 3000);
+    };
+  }
+
+  // ── 输入框跨窗口同步 ──
+  function initDraftSync() {
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY) || '';
+      if (saved) input.value = saved;
+    } catch (_) {}
+    input.addEventListener('input', () => {
+      try { localStorage.setItem(DRAFT_KEY, input.value); } catch (_) {}
+    });
+    window.addEventListener('storage', e => {
+      if (e.key === DRAFT_KEY && document.activeElement !== input) {
+        input.value = e.newValue || '';
+      }
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+    sendBtn.addEventListener('click', sendMessage);
+  }
+
+  // ── 粒子云造型切换按钮 ──
+  // iframe 内嵌控制条已含造型下拉；这里提供快捷"下一造型"循环切换。
+  document.getElementById('btn-orb-panel').textContent = '换造型';
+  document.getElementById('btn-orb-panel').addEventListener('click', () => {
+    const w = orbFrame.contentWindow;
+    if (!w) return;
+    try {
+      const doc = orbFrame.contentDocument;
+      const sel = doc?.getElementById('jeb-shape');
+      if (sel && sel.options.length > 1) {
+        const next = (sel.selectedIndex + 1) % sel.options.length;
+        sel.selectedIndex = next;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        w.postMessage({ __jarvis: 1, action: 'reset' }, '*');
+      }
+    } catch (_) {
+      w.postMessage({ __jarvis: 1, action: 'reset' }, '*');
+    }
+  });
+  // ── 收起/展开粒子云 → 纯对话窗口 ──
+  // 隐藏粒子云舞台让对话区占满窗口；状态持久化，重开沿用；隐藏时暂停 iframe 渲染省资源。
+  const ORB_VISIBLE_KEY = 'ella_jc_orb_visible';
+  const appEl = document.querySelector('.app');
+  const orbToggleBtn = document.getElementById('btn-orb-toggle');
+  function setOrbVisible(visible, persist) {
+    const chatOnly = !visible;
+    appEl.classList.toggle('chat-only', chatOnly);
+    orbToggleBtn.textContent = chatOnly ? '显示粒子云' : '收起粒子云';
+    orbToggleBtn.title = chatOnly ? '展开粒子云' : '收起粒子云，切换为纯对话窗口';
+    orbToggleBtn.classList.toggle('on', chatOnly);
+    // 隐藏时暂停渲染、显示时唤醒（复用 embed 协议）
+    postOrb(chatOnly ? 'pause' : 'wake', '');
+    if (persist) { try { localStorage.setItem(ORB_VISIBLE_KEY, visible ? '1' : '0'); } catch (_) {} }
+  }
+  orbToggleBtn.addEventListener('click', () => {
+    setOrbVisible(appEl.classList.contains('chat-only'), true);
+  });
+  try {
+    if (localStorage.getItem(ORB_VISIBLE_KEY) === '0') setOrbVisible(false, false);
+  } catch (_) {}
+
+  document.getElementById('btn-close').addEventListener('click', () => {
+    if (window.jarvisChat && window.jarvisChat.close) window.jarvisChat.close();
+    else window.close();
+  });
+  document.getElementById('btn-min').addEventListener('click', () => {
+    // 通过 preload bridge 让主进程最小化；无 bridge 时退回 window.blur
+    try { window.jarvisChat.minimize && window.jarvisChat.minimize(); } catch (_) {}
+  });
+
+  // ── 向 iframe 里的粒子云发控制指令（与左栏 embed 协议一致） ──
+  function postOrb(action, value, extra) {
+    try { orbFrame.contentWindow && orbFrame.contentWindow.postMessage(Object.assign({ __jarvis: 1, action, value }, extra || {}), '*'); } catch (_) {}
+  }
+
+  // ── 音乐数据共享：主界面把当前曲目写入 localStorage，本窗口跨窗口读取并注入粒子云 ──
+  const NOW_PLAYING_KEY = 'ella_now_playing';
+  function pushMusic(raw) {
+    if (!raw) return;
+    let payload;
+    try { payload = JSON.parse(raw); } catch (_) { return; }
+    postOrb('music', payload);
+  }
+  try { pushMusic(localStorage.getItem(NOW_PLAYING_KEY)); } catch (_) {}
+  // 音乐节拍：主窗口分析曲目低频能量后写入 localStorage，本窗口跨窗口读取并注入粒子云驱动跳动。
+  const MUSIC_BEAT_KEY = 'ella_music_beat';
+  function pushBeat(raw) {
+    if (!raw) return;
+    let p; try { p = JSON.parse(raw); } catch (_) { return; }
+    postOrb('beat', { strength: Number(p.strength) || 0, mode: p.mode || 'analyser', enabled: true });
+  }
+  try { pushBeat(localStorage.getItem(MUSIC_BEAT_KEY)); } catch (_) {}
+  // 回话形态：主窗口把 Ella 的语音状态写进 localStorage，本窗口跨窗口读取并注入粒子云。
+  const ORB_VOICE_STATE_KEY = 'ella_orb_voice_state';
+  window.addEventListener('storage', (e) => {
+    if (e.key === NOW_PLAYING_KEY) pushMusic(e.newValue);
+    if (e.key === MUSIC_BEAT_KEY) pushBeat(e.newValue);
+    if (e.key === ORB_VOICE_STATE_KEY && e.newValue) postOrb('state', e.newValue);
+  });
+  // 窗口打开时同步一次当前语音状态（可能在本窗口创建前已置位）
+  try { const vs = localStorage.getItem(ORB_VOICE_STATE_KEY); if (vs) postOrb('state', vs); } catch (_) {}
+
+  // ── 接收 AI / 主进程下发的控制指令（造型/缩放/音乐/复位） ──
+  function applyControl(cmd) {
+    if (!cmd || typeof cmd !== 'object') return;
+    switch (cmd.action) {
+      case 'shape': postOrb('shape', cmd.value, { text: cmd.text || '', phrase: cmd.phrase || '' }); break;
+      case 'reset': postOrb('reset', ''); break;
+      case 'scale': postOrb('scale', cmd.value); break;
+      case 'color': postOrb('color', cmd.value); break;
+      case 'theme': postOrb('theme', cmd.value); break;
+      case 'music':
+        // 音乐数据注入粒子云：让"音乐"造型能读到当前播放曲目。
+        postOrb('music', cmd.value);
+        break;
+      case 'beat': postOrb('beat', cmd.value); break;
+      // 【回话形态】主应用把 Ella 的语音状态推进来 → 转发给 iframe → 粒子云收拢成莫比乌斯带
+      case 'state': postOrb('state', cmd.value); break;
+      default: break;
+    }
+    pokeActivity();
+  }
+  if (window.jarvisChat && typeof window.jarvisChat.onControl === 'function') {
+    window.jarvisChat.onControl(applyControl);
+  }
+  // 无 preload 的浏览器预览：也接受 postMessage 控制，便于测试。
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.__jcControl) applyControl(e.data.payload);
+  });
+
+  // ── 悬浮控件闲置自动隐藏：4 秒无操作淡出，鼠标进入窗口/粒子云即浮现 ──
+  let idleTimer = null;
+  function pokeActivity() {
+    document.body.classList.remove('jc-idle');
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.body.classList.add('jc-idle'), 4000);
+  }
+  ['pointermove', 'pointerdown', 'wheel', 'keydown', 'pointerenter'].forEach(ev => {
+    document.addEventListener(ev, pokeActivity, { passive: true });
+  });
+  pokeActivity();
+
+  initDraftSync();
+  loadHistory();
+  connectSSE();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+/* 贾维斯粒子云嵌入模式（融合版）：在 Brain UI 左栏里只显示粒子云 + 精简控制条。
+   加载顺序：hud.css → 本文件覆盖 → body 加 embed-mode。 */
+/* 【透明舞台】去掉粒子云 iframe 黑底，透视到下方主界面（WebGL 画布已在 core.js 设 alpha=0） */
+body.embed-mode{background:transparent!important}
+body.embed-mode #stage{background:transparent!important}
+/* 【白色舞台】独立粒子云窗口 white=1：
+   canvas 内部仍是黑底 + 加法混合发光渲染（观感最好），这里用 CSS 反相把黑底翻成白底、
+   发光粒子翻成深色粒子，hue-rotate 把反相后的色相转回接近原色。
+   只作用于 #stage 画布，iframe 内的控制条/文字等 DOM 不受影响。 */
+body.embed-mode.embed-white{background:#ffffff!important}
+body.embed-mode.embed-white #stage{background:#000000!important;filter:invert(1) hue-rotate(180deg)}
+/* 隐藏 HUD 的文字三栏 / 顶栏 / 底栏 / 大字状态，仅保留 canvas 舞台与四角圆口 */
+body.embed-mode .hud > .top,
+body.embed-mode .hud > .bottom,
+body.embed-mode .hud > .body > .col.left,
+body.embed-mode .hud > .body > .col.right,
+body.embed-mode .hud > .body > .col.center .panel,
+body.embed-mode .shade,
+body.embed-mode .haze,
+body.embed-mode .state-badge,
+body.embed-mode #statsHolo,
+body.embed-mode .holo-legend,
+body.embed-mode .mach-legend,
+body.embed-mode #voiceMeter,
+/* 常驻展示禁休眠后，坐标浮动数字（#labels）不再被 dormant 隐藏，这里显式隐藏 */
+body.embed-mode #labels{display:none!important;pointer-events:none!important}
+/* 标题由父页面 .jarvis-orb-title 统一渲染，隐藏 iframe 内的重复标题，避免两层文字叠加 */
+body.embed-mode #jarvis-embed-title{display:none!important}
+/* .hud 改为纯居中舞台，让粒子云铺满左栏容器 */
+body.embed-mode .hud{display:block!important;padding:0!important;height:100%!important}
+body.embed-mode .hud > .body{display:block!important;height:100%!important}
+body.embed-mode .hud > .body > .col.center,
+body.embed-mode .core-hit{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+/* 四角圆口：用嵌入容器边缘重绘，保留呼吸动画（原 .xh 元素复用） */
+body.embed-mode .core-hit .xh{opacity:.9!important;width:16px!important;height:16px!important}
+body.embed-mode .core-hit .xh.tl{top:9px!important;left:9px!important}
+body.embed-mode .core-hit .xh.tr{top:9px!important;right:9px!important}
+body.embed-mode .core-hit .xh.bl{bottom:9px!important;left:9px!important}
+body.embed-mode .core-hit .xh.br{bottom:9px!important;right:9px!important}
+body.embed-mode .coords{display:none!important}
+/* canvas 铺满容器（fit() 在 embed 模式改用容器尺寸，见 embed-bridge.js） */
+body.embed-mode #stage{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+
+/* 精简控制条 */
+#jarvis-embed-bar{
+  position:absolute;left:8px;right:8px;bottom:8px;z-index:60;
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:6px 8px;border:1px solid rgba(127,219,255,.18);border-radius:16px;
+  background:rgba(4,12,18,.72);backdrop-filter:blur(6px);
+  font:11px/1.2 'JarvisCN','Segoe UI',sans-serif;color:rgba(220,239,247,.9);
+  box-shadow:0 2px 14px rgba(0,0,0,.35);
+}
+#jarvis-embed-bar select,#jarvis-embed-bar input[type=range]{accent-color:#7fdbff}
+#jarvis-embed-bar select{
+  flex:1;min-width:96px;max-width:150px;background:rgba(127,219,255,.08);
+  color:#dcefff;border:1px solid rgba(127,219,255,.22);border-radius:14px;padding:3px 5px;font-size:11px;
+}
+#jarvis-embed-bar button{
+  background:rgba(127,219,255,.1);color:#cfefff;border:1px solid rgba(127,219,255,.22);
+  border-radius:14px;padding:4px 8px;cursor:pointer;font-size:11px;white-space:nowrap;
+}
+#jarvis-embed-bar button:hover{background:rgba(127,219,255,.22)}
+#jarvis-embed-bar button.on{background:rgba(127,219,255,.28);border-color:#7fdbff;color:#fff}
+#jarvis-embed-bar .jeb-label{opacity:.75;white-space:nowrap}
+#jarvis-embed-bar input[type=range]{width:66px}
+#jarvis-embed-bar .jeb-spacer{flex:1}
+#jarvis-embed-title{
+  position:absolute;left:12px;top:10px;z-index:60;font:600 11px/1 'JarvisCN',sans-serif;
+  letter-spacing:.16em;color:rgba(127,219,255,.75);text-shadow:0 0 8px rgba(127,219,255,.3);
+}
+
+/* 亮色主题（审理意见：暗色和亮色风格都要）——仅影响嵌入壳，粒子云本身配色随 skins */
+body.embed-mode.embed-light .vignette{opacity:.12!important}
+body.embed-mode.embed-light #jarvis-embed-bar{
+  background:rgba(238,244,248,.82);border-color:rgba(20,90,120,.2);color:#123;
+}
+body.embed-mode.embed-light #jarvis-embed-bar select{background:#fff;color:#123;border-color:#9cc}
+body.embed-mode.embed-light #jarvis-embed-bar button{background:#fff;color:#123;border-color:#9cc}
+body.embed-mode.embed-light #jarvis-embed-title{color:#1a5c78;text-shadow:none}
+
+/* 【控制条自动隐藏】5 秒无操作淡出，鼠标移入粒子云区域（iframe）才浮现。
+   用 opacity + pointer-events 而非 display:none，保证隐藏时 iframe 仍能接收 mousemove。 */
+#jarvis-embed-bar,#jarvis-embed-title{
+  transition:opacity .45s ease, transform .45s ease;
+}
+#jarvis-embed-bar.jeb-idle{
+  opacity:0!important;transform:translateY(8px);pointer-events:none!important;
+}
+#jarvis-embed-title.jeb-idle{
+  opacity:0!important;transform:translateY(-6px);pointer-events:none!important;
+}
+
+/* 【纯透明舞台】隐藏一切会铺黑底的浮层面板/demo overlay，保证粒子云悬浮在透明窗口上。
+   #brainWin 是"大脑对话窗口"浮层（rgba(2,5,9,.86)），embed 下不该出现；
+   .rd-top/.sx-top 等是演示 overlay 的标题条。 */
+body.embed-mode #brainWin,
+body.embed-mode [id="brainWin"],
+body.embed-mode #bwIn,
+body.embed-mode .bw-panel,
+body.embed-mode .brain-win,
+body.embed-mode .rd-top,
+body.embed-mode .sx-top,
+body.embed-mode .demo-overlay,
+body.embed-mode #skinBg,
+body.embed-mode .vignette,
+body.embed-mode .shade,
+body.embed-mode .haze{ display:none!important; }
