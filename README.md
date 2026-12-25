@@ -285,6 +285,16 @@ runtime，并在打包后运行真实产物 smoke test。正式发布时使用
 npm run publish
 ```
 
+## 更新检查（非强制）
+
+桌面端通过 GitHub Releases API 检查最新版本：
+
+- 接口：`https://api.github.com/repos/David-chinese-wei/Ella/releases/latest`
+- 本地版本与最新 Release 的 `tag_name`（如 `v1.0.00`）做纯版本号比较，支持 `1.0.00` 与 `1.0.0` 等价。
+- 启动后延迟检查一次，也可在「设置 → 更新」中手动点击「检查更新」。
+- **非强制更新**：发现新版本只显示提示与「前往下载」按钮，由用户自行打开 GitHub Releases 页面选择对应平台安装包，不会自动下载或强制安装。
+- 安装包内的 `app-update.yml` 也指向该 GitHub 仓库（`provider: github`）。
+
 ## 安全与访问控制
 
 - 默认只允许本机访问本地服务。
