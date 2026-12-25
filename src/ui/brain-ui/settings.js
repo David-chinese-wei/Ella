@@ -948,11 +948,13 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       else localStorage.removeItem(`ella.modelName.${providerId}`);
     } catch {}
   }
+  // 展示全部可选模型厂商（含未配置），解决「卡槽里只有 DeepSeek、无法切到 MiniMax」的问题。
+  const ALL_SLOT_ORDER = ["deepseek", "minimax", "mimo", "moonshot", "dashscope", "bigmodel", "openai", "custom"];
   function renderModelSlots(providers, activeProvider) {
     if (!modelSlotsEl || !providers) return;
-    const configured = Object.entries(providers)
-      .filter(([id, p]) => p && p.configured && id !== "auto")
-      .map(([id, p]) => ({ id, ...p }));
+    const configured = ALL_SLOT_ORDER
+      .filter(id => providers[id])
+      .map(id => ({ id, ...providers[id] }));
     if (configured.length === 0) {
       if (modelSlotsSection) modelSlotsSection.style.display = "none";
       return;
@@ -965,13 +967,14 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       const name = escapeHtml(p.label || p.id);
       const model = escapeHtml(p.model || p.defaultModel || "—");
       const displayName = escapeHtml(getModelDisplayName(p.id));
-      return `<div class="llm-slot${isActive ? " active" : ""}" data-provider="${escapeHtml(p.id)}" role="button" tabindex="0" title="点击切换到 ${name} · ${model}">
+      const state = isActive ? "● 使用中" : (p.configured ? "○ 点击切换" : "＋ 点击配置");
+      return `<div class="llm-slot${isActive ? " active" : ""}${p.configured ? "" : " unconfigured"}" data-provider="${escapeHtml(p.id)}" role="button" tabindex="0" title="${p.configured ? "点击切换到" : "点击配置"} ${name} · ${model}">
         <span class="llm-slot-icon">${icon}</span>
         <span class="llm-slot-copy">
           <span class="llm-slot-name">${displayName || name}${displayName ? ` <em>${name}</em>` : ""}</span>
-          <span class="llm-slot-model">${model}</span>
+          <span class="llm-slot-model">${p.configured ? model : "未配置密钥 · 点击前往设置"}</span>
         </span>
-        <span class="llm-slot-state">${isActive ? "● 使用中" : "○ 点击切换"}</span>
+        <span class="llm-slot-state">${state}</span>
         <button class="llm-slot-rename" data-rename="${escapeHtml(p.id)}" type="button" title="重命名模型显示名">✎</button>
       </div>`;
     }).join("");
@@ -980,6 +983,12 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         const id = slot.dataset.provider;
         const p = configured.find(x => x.id === id);
         if (!p) return;
+        if (!p.configured) {
+          showFeedback(llmFeedback, `请先为 ${p.label || id} 配置 API Key`, true);
+          if (providerSelect) providerSelect.value = id;
+          await openSettings("llm");
+          return;
+        }
         try {
           const resp = await fetch(`${API}/settings/model`, {
             method: "POST",
@@ -1306,10 +1315,9 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       { icon: '👤', name: '当前人格', desc: persona },
       { icon: '🌐', name: '浏览器控制', desc: `${browserMode} · 内置 BrowserSkill + 系统浏览器 + Playwright 可切换` },
       { icon: '🖥', name: '键鼠控制电脑', desc: 'computer_control · 截图/点击/输入/按键/滚动/拖拽，已内置可直接调用' },
-      { icon: '✨', name: '粒子云造型', desc: 'particle_control · 13 种造型，可选贾维斯粒子云' },
-      { icon: '💬', name: '粒子云对话窗', desc: 'jarvis_chat · 独立窗口，与主界面共享上下文' },
+      { icon: '💬', name: '独立对话窗', desc: 'jarvis_chat · 普通轻量对话窗口，与主界面共享上下文' },
       { icon: '📁', name: '工作空间', desc: '左栏切换器新建/切换/删除任务空间，独立上下文与目录' },
-      { icon: '🔑', name: '密钥管理', desc: '开源版不内置任何 API Key，请在设置中自行填入' },
+      { icon: '🔑', name: '密钥管理', desc: '密钥仅保存在本机，请在设置中自行填入' },
       { icon: '🏠', name: '米家智能家居', desc: '已内置，切到「米家智能家居」tab 扫码登录即可' },
     ];
     builtinCapList.className = 'builtin-cap-grid';

@@ -87,12 +87,6 @@ export function initVoicePanel({
   core.setOnFrame((vol, frame) => {
     wake.onFrame(vol, frame);
     continuous.onFrame(vol, frame);
-    // 【真实音频驱动左栏贾维斯粒子云跳动】把每帧真实音量推给 iframe 粒子云。
-    // 说话时用 TTS 音量（voice-core.js 的 RMS），聆听时用麦克风音量；
-    // jarvis-orb-bridge 监听该事件转发给 iframe → loop.js 驱动 uVib。
-    const ttsActive = frame?.ttsActive || frame?.status === 'speaking';
-    const orbLevel = ttsActive ? (frame?.ttsVol || 0) : (vol || 0);
-    try { window.dispatchEvent(new CustomEvent('ella:orb-level', { detail: { level: orbLevel } })); } catch (_) {}
   });
   // 转写到达：先喂唤醒编排（用于「10s 内是否识别到语音」判定），再走 continuous 自动发送策略。
   core.setOnTranscript((msg, isFinal) => {

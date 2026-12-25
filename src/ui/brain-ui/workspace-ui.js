@@ -50,6 +50,7 @@ export async function initWorkspaceUI() {
            data-action="activate-task" data-id="${task.id}" data-ws="${ws.id}">
         <span class="ws-task-dot"></span>
         <span class="ws-task-name">${esc(task.name)}</span>
+        <button class="ws-rename" data-action="rename-task" data-id="${task.id}" data-ws="${ws.id}" type="button" title="重命名任务">✎</button>
         ${tasks.length > 1 ? `<button class="ws-task-del" data-action="delete-task" data-id="${task.id}" type="button" title="删除任务">×</button>` : ''}
       </div>
     `).join('')
@@ -157,38 +158,42 @@ export async function initWorkspaceUI() {
         background: 'rgba(0,0,0,.45)', backdropFilter: 'blur(4px)',
       })
       const box = document.createElement('div')
+      box.className = 'ws-modal-box'
       Object.assign(box.style, {
         width: 'min(360px, 90vw)', padding: '20px', borderRadius: '16px',
-        background: 'var(--glass-panel, rgba(255,255,255,.92))',
-        color: 'var(--ink, #1a2b3a)', boxShadow: '0 12px 48px rgba(0,0,0,.3)',
+        background: 'var(--ella-glass-bg-strong, rgba(255,255,255,.94))',
+        color: 'var(--ella-glass-ink, var(--ink))',
+        border: '1px solid var(--ella-glass-border, var(--line))',
+        boxShadow: 'var(--ella-glass-shadow, 0 12px 48px rgba(0,0,0,.3))',
         font: '14px/1.5 system-ui, sans-serif',
       })
       const h = document.createElement('div')
       h.textContent = title
-      Object.assign(h.style, { fontWeight: '700', fontSize: '16px', marginBottom: '6px' })
+      Object.assign(h.style, { fontWeight: '700', fontSize: '16px', marginBottom: '6px', color: 'var(--ella-glass-ink, var(--ink))' })
       const lab = document.createElement('div')
       lab.textContent = label
-      Object.assign(lab.style, { opacity: '.72', fontSize: '12px', marginBottom: '12px' })
+      Object.assign(lab.style, { opacity: '.72', fontSize: '12px', marginBottom: '12px', color: 'var(--ella-glass-dim, var(--ink2))' })
       const input = document.createElement('input')
       input.type = 'text'; input.value = defaultValue || ''
       Object.assign(input.style, {
         width: '100%', boxSizing: 'border-box', padding: '9px 12px', fontSize: '14px',
-        borderRadius: '10px', border: '1px solid rgba(120,150,180,.5)',
-        background: 'rgba(255,255,255,.85)', color: '#16232e', outline: 'none',
+        borderRadius: '10px', border: '1px solid var(--ella-glass-input-border, var(--line-strong))',
+        background: 'var(--ella-glass-input, var(--panel))',
+        color: 'var(--ella-glass-ink, var(--ink))', outline: 'none',
+        colorScheme: document.body.dataset.theme === 'arctic' || document.body.dataset.theme === 'sand' ? 'light' : 'dark',
       })
       const actions = document.createElement('div')
       Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' })
       const mkBtn = (text, primary, onClick) => {
         const b = document.createElement('button')
         b.type = 'button'; b.textContent = text
-        // 主按钮加专属 class：liquid-glass.css 的裸 button{background:...!important}
-        // 会覆盖内联渐变，导致白字压白底不可见；用 CSS !important 还原（同 #send-btn 范式）。
         if (primary) b.className = 'ws-modal-primary'
         Object.assign(b.style, {
           padding: '7px 16px', borderRadius: '10px', cursor: 'pointer', fontSize: '13px',
-          border: primary ? 'none' : '1px solid rgba(120,150,180,.5)',
-          background: primary ? 'linear-gradient(135deg,#4a90d9,#357abd)' : 'transparent',
-          color: primary ? '#fff' : 'inherit', fontWeight: primary ? '600' : '400',
+          border: primary ? '0' : '1px solid var(--ella-glass-input-border, var(--line-strong))',
+          background: primary ? 'var(--ella-glass-accent, var(--accent))' : 'var(--ella-glass-input, transparent)',
+          color: primary ? 'var(--ella-glass-accent-ink, #fff)' : 'var(--ella-glass-ink, var(--ink))',
+          fontWeight: primary ? '600' : '400',
         })
         b.addEventListener('click', onClick)
         return b
@@ -368,6 +373,23 @@ export async function initWorkspaceUI() {
           toast('✓ 已创建任务「' + name + '」')
         } else {
           toast('创建任务失败：' + (result?.error || '未知错误'), false)
+        }
+        return
+      }
+
+      if (action === 'rename-task') {
+        e.stopPropagation()
+        const ws = (state.workspaces || []).find(w => w.id === wsId) || {}
+        const task = (ws.tasks || []).find(t => t.id === id)
+        const name = await askText('重命名任务', '输入新的任务名称:', task?.name || '')
+        if (!name) return
+        const result = await api('/tasks/rename', { id, name })
+        if (result?.ok) {
+          await refresh()
+          renderPopover()
+          toast('✓ 任务已重命名')
+        } else {
+          toast('重命名失败：' + (result?.error || '未知错误'), false)
         }
         return
       }

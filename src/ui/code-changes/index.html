@@ -13,6 +13,14 @@
     --add: #34d399; --add-bg: rgba(52,211,153,.10);
     --del: #fb7185; --del-bg: rgba(251,113,133,.10);
   }
+  body.light, body[data-theme="arctic"], body[data-theme="sand"] {
+    color-scheme: light;
+    --bg: #f7f8fa; --panel: #ffffff; --panel2: #fbfbfd; --fg: #1b1b26;
+    --muted: #6b6b80; --border: #e3e4ea; --accent: #7c5cff;
+    --accent-soft: rgba(124,92,255,.12);
+    --add: #059669; --add-bg: rgba(5,150,105,.10);
+    --del: #dc2626; --del-bg: rgba(220,38,38,.10);
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; height: 100vh; display: flex; flex-direction: column;
@@ -168,6 +176,18 @@
       $('diff').innerHTML = `<div class="empty"><strong>加载失败</strong>${escapeHtml(err.message)}</div>`
     }
   }
+
+  function applyTheme() {
+    let theme = ''
+    try { theme = localStorage.getItem('jarvis-brain-ui-theme') || '' } catch {}
+    try { if (document.body.dataset.theme) theme = document.body.dataset.theme } catch {}
+    const isLight = theme === 'light' || theme === 'arctic' || theme === 'sand'
+    document.body.classList.toggle('light', isLight)
+    document.body.dataset.theme = isLight ? 'arctic' : (theme || 'midnight')
+  }
+  applyTheme()
+  window.addEventListener('storage', e => { if (/theme|music_color/.test(e.key || '')) applyTheme() })
+  document.addEventListener('ella:theme-change', e => { if (e?.detail?.theme) applyTheme() })
 
   $('refresh-btn').addEventListener('click', load)
   $('open-file-btn').addEventListener('click', () => {

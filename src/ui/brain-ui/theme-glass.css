@@ -1,0 +1,232 @@
+/* ── Ella 统一主题液态玻璃系统 ──
+ * 所有浮层/弹窗/工具栏跟随 body[data-theme] 自动切换浅色与深色，
+ * 避免各处硬编码黑底白字或白底白字。浅色主题：arctic / sand；其余为深色。
+ * 本文件必须最后加载，用于覆盖 styles.css 与 liquid-glass.css 中的裸 button 规则。
+ */
+
+:root,
+[data-theme="midnight"],
+[data-theme="phosphor"],
+[data-theme="violet"],
+[data-theme="rose"] {
+  --ella-glass-bg: rgba(22, 24, 34, 0.74);
+  --ella-glass-bg-strong: rgba(19, 21, 30, 0.92);
+  --ella-glass-border: rgba(255, 255, 255, 0.13);
+  --ella-glass-shadow: 0 14px 40px rgba(0, 0, 0, 0.38);
+  --ella-glass-hover: rgba(168, 85, 247, 0.22);
+  --ella-glass-ink: #f2f1f8;
+  --ella-glass-dim: #a6a4b8;
+  --ella-glass-input: rgba(255, 255, 255, 0.08);
+  --ella-glass-input-border: rgba(255, 255, 255, 0.18);
+  --ella-glass-accent: #c084fc;
+  --ella-glass-accent-ink: #ffffff;
+  --ella-glass-scrim: rgba(0, 0, 0, 0.46);
+}
+
+[data-theme="arctic"],
+[data-theme="sand"],
+body.light {
+  color-scheme: light;
+  --ella-glass-bg: rgba(255, 255, 255, 0.78);
+  --ella-glass-bg-strong: rgba(255, 255, 255, 0.94);
+  --ella-glass-border: rgba(30, 45, 65, 0.13);
+  --ella-glass-shadow: 0 14px 40px rgba(30, 45, 65, 0.15);
+  --ella-glass-hover: rgba(124, 92, 255, 0.12);
+  --ella-glass-ink: #1a2330;
+  --ella-glass-dim: #5b6b7e;
+  --ella-glass-input: rgba(255, 255, 255, 0.96);
+  --ella-glass-input-border: rgba(40, 60, 85, 0.22);
+  --ella-glass-accent: #7c5cff;
+  --ella-glass-accent-ink: #ffffff;
+  --ella-glass-scrim: rgba(20, 30, 45, 0.28);
+}
+
+/* ── 右侧停靠栏：默认折叠，鼠标靠近或点击展开 ── */
+.ella-rail-dock {
+  position: fixed; right: 0; top: 50%; transform: translateY(-50%);
+  width: 80px; height: 420px; z-index: 70; pointer-events: none;
+}
+.ella-rail-hover-zone {
+  position: absolute; inset: 0; pointer-events: auto;
+}
+.ella-rail {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px; border-radius: 16px;
+  width: 38px; overflow: hidden;
+  background: var(--ella-glass-bg);
+  border: 1px solid var(--ella-glass-border);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--ella-glass-shadow);
+  color: var(--ella-glass-ink);
+  transition: width .22s cubic-bezier(.2, .8, .2, 1), padding .22s ease, opacity .22s ease;
+  user-select: none;
+  color-scheme: dark;
+}
+.ella-rail.expanded {
+  width: 250px; align-items: stretch; padding: 10px; gap: 8px;
+  border-radius: 18px;
+}
+.ella-rail button,
+.ella-rail-menu button,
+body .ella-rail button,
+body .ella-rail-menu button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  color: var(--ella-glass-ink) !important;
+}
+.ella-rail-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  width: 100%;
+}
+.ella-rail-toggle {
+  width: 26px; height: 26px; border-radius: 8px; cursor: pointer; flex: none;
+  display: grid; place-items: center; font-size: 14px; line-height: 1;
+  color: var(--ella-glass-ink) !important;
+}
+.ella-rail-toggle:hover { background: var(--ella-glass-hover) !important; }
+.ella-rail-title {
+  font-size: 12px; font-weight: 600; letter-spacing: .02em;
+  color: var(--ella-glass-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ella-rail-pin {
+  font-size: 11px; color: var(--ella-glass-dim); cursor: pointer;
+  padding: 3px 6px; border-radius: 6px;
+}
+.ella-rail-pin:hover { background: var(--ella-glass-hover) !important; }
+.ella-rail-body { display: none; flex-direction: column; gap: 9px; width: 100%; }
+.ella-rail.expanded .ella-rail-body { display: flex; }
+.ella-rail-group-label {
+  font-size: 10px; letter-spacing: .04em; color: var(--ella-glass-dim);
+  padding: 0 2px; display: flex; align-items: center; justify-content: space-between;
+}
+.ella-rail-field { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.ella-rail-field select,
+.ella-rail-field input[type="range"] {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 9px;
+  background: var(--ella-glass-input); color: var(--ella-glass-ink);
+  border: 1px solid var(--ella-glass-input-border);
+  font-size: 12px; outline: none; cursor: pointer;
+}
+.ella-rail-field input[type="range"] { height: 18px; padding: 0; border: 0; background: transparent; accent-color: var(--ella-glass-accent); }
+.ella-rail-field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ella-glass-dim); }
+.ella-rail-field-row strong { color: var(--ella-glass-ink); font-weight: 600; }
+.ella-rail-ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--ella-glass-dim); }
+.ella-rail-shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.ella-rail-shortcut {
+  height: 34px; border-radius: 9px; cursor: pointer; font-size: 11px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  color: var(--ella-glass-ink) !important;
+}
+.ella-rail-shortcut:hover { background: var(--ella-glass-hover) !important; }
+.ella-rail-shortcut span { font-size: 14px; line-height: 1; }
+.ella-rail-shortcut small { font-size: 9.5px; color: var(--ella-glass-dim); }
+.ella-rail-plus-wrap { position: relative; }
+.ella-rail-plus { font-size: 18px; font-weight: 300; color: var(--ella-glass-accent) !important; }
+.ella-rail-divider { width: 100%; height: 1px; background: var(--ella-glass-border); margin: 2px 0; }
+.ella-rail-menu {
+  position: absolute; right: 0; top: 34px; min-width: 176px; z-index: 90;
+  padding: 6px; border-radius: 12px;
+  background: var(--ella-glass-bg-strong);
+  border: 1px solid var(--ella-glass-border);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--ella-glass-shadow);
+  color: var(--ella-glass-ink);
+  color-scheme: dark;
+}
+.ella-rail-menu[hidden] { display: none; }
+.ella-rail-menu-title {
+  padding: 5px 9px 7px; font-size: 10.5px; letter-spacing: .04em;
+  color: var(--ella-glass-dim);
+}
+.ella-rail-menu button {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  font-size: 12.5px; text-align: left;
+  color: var(--ella-glass-ink) !important;
+}
+.ella-rail-menu button:hover { background: var(--ella-glass-hover) !important; }
+.ella-rail-note { font-size: 10px; color: var(--ella-glass-dim); line-height: 1.4; }
+
+/* ── 文件面板加号菜单：跟随主题 ── */
+.rail-menu {
+  background: var(--ella-glass-bg-strong) !important;
+  border: 1px solid var(--ella-glass-border) !important;
+  box-shadow: var(--ella-glass-shadow) !important;
+  color: var(--ella-glass-ink) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+.rail-menu button { color: var(--ella-glass-ink) !important; }
+.rail-menu button:hover { background: var(--ella-glass-hover) !important; }
+
+/* ── 新建任务 / 空间命名弹窗：液态玻璃 + 跟随主题 ── */
+.ws-modal-overlay { background: var(--ella-glass-scrim) !important; }
+.ws-modal-box,
+.ws-modal-overlay > div {
+  background: var(--ella-glass-bg-strong) !important;
+  color: var(--ella-glass-ink) !important;
+  border: 1px solid var(--ella-glass-border) !important;
+  box-shadow: var(--ella-glass-shadow) !important;
+  color-scheme: dark;
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+}
+.ws-modal-box input,
+.ws-modal-overlay input[type="text"] {
+  background: var(--ella-glass-input) !important;
+  color: var(--ella-glass-ink) !important;
+  border: 1px solid var(--ella-glass-input-border) !important;
+  color-scheme: inherit;
+}
+.ws-modal-overlay button {
+  color: var(--ella-glass-ink) !important;
+  border: 1px solid var(--ella-glass-input-border) !important;
+  background: var(--ella-glass-input) !important;
+}
+.ws-modal-overlay button.ws-modal-primary {
+  background: var(--ella-glass-accent) !important;
+  color: var(--ella-glass-accent-ink) !important;
+  border: 0 !important;
+}
+
+/* ── 关于页：版本号内嵌「检查更新」液态玻璃胶囊 ── */
+.about-version-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.about-version-num { font-weight: 700; font-size: 13px; color: var(--ink); }
+.about-update-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 11px; border-radius: 999px; cursor: pointer;
+  font-size: 11px; font-weight: 600; line-height: 1.3;
+  color: var(--ella-glass-ink) !important;
+  background: var(--ella-glass-bg) !important;
+  border: 1px solid var(--ella-glass-border) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: var(--ella-glass-shadow);
+  transition: transform .15s ease, background .15s ease;
+}
+.about-update-pill:hover { transform: translateY(-1px); background: var(--ella-glass-hover) !important; }
+.about-update-pill.primary {
+  background: var(--ella-glass-accent) !important;
+  color: var(--ella-glass-accent-ink) !important;
+  border-color: transparent !important;
+}
+.about-update-pill.hidden { display: none !important; }
+.about-update-status { font-size: 11px; color: var(--ella-glass-dim); }
+.about-icon {
+  width: 54px; height: 54px; border-radius: 14px; object-fit: cover;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22); flex: none;
+}
+.about-ref-link {
+  color: var(--ella-glass-accent) !important; text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.about-ref-link:hover { border-bottom-color: currentColor; }
+.ella-rail-pin.active { background: var(--ella-glass-hover) !important; color: var(--ella-glass-accent) !important; }
+.llm-slot.unconfigured { opacity: .68; }
+.llm-slot.unconfigured .llm-slot-state { color: var(--ella-glass-accent); }

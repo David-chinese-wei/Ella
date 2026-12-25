@@ -271,36 +271,6 @@ export const uiSchemas = {
     }
   },
 
-  particle_present: {
-    type: 'function',
-    function: {
-      name: 'particle_present',
-      description: 'Open a standalone full-screen particle-cloud STAGE window to show the user shapes, text, color or the Mobius state — no chat panel, no control bar, just the pure particle cloud. Use action=open/close to summon/dismiss it; use shape/reset/color/state/scale/fullscreen to control the cloud inside the open stage. shape accepts English ids (sphere/ring/helix/torus/cone/heart/helixDna/galaxy/cube/rocket/text/clock/music) or Chinese口语 (球体/爱心/星系/音乐...); text/phrase is shown when shape=text; color accepts names, #RRGGBB, mixed colors like 蓝+金, rainbow or default; state switches the Mobius band (thinking/speaking/idle/listening). IMPORTANT: after open/close, give only a one-line confirmation — the UI already shows a transient toast; never recite the shape list or usage notes.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: {
-            type: 'string',
-            enum: ['open', 'close', 'shape', 'reset', 'color', 'state', 'scale', 'fullscreen'],
-            description: 'open/close the stage window; shape/reset/color/state/scale/fullscreen control the particle cloud inside the open window.'
-          },
-          value: {
-            type: 'string',
-            description: 'Value for action=shape (shape id or Chinese口语), color (color name/hex/混合色/rainbow/default), state (thinking/speaking/idle/listening), scale (0.5–1.8), or fullscreen (true/false).'
-          },
-          text: { type: 'string', description: 'Text to display when action=shape and shape=text.' },
-          phrase: { type: 'string', description: 'Optional short phrase displayed together with the particle text.' },
-          color: {
-            type: 'string',
-            description: 'Particle color for action=color. Any color name (red/blue/gold/紫/粉/青...), #RRGGBB hex, mixed colors joined by + or 、 (e.g. 蓝+金), rainbow, or default/默认 to restore.'
-          },
-          focus: { type: 'boolean', description: 'Whether to focus the stage window after opening. Defaults to true.' },
-        },
-        required: ['action'],
-      },
-    },
-  },
-
   send_file: {
     type: 'function',
     function: {
@@ -342,35 +312,12 @@ export const uiSchemas = {
     type: 'function',
     function: {
       name: 'jarvis_chat',
-      description: 'Open/close the external Jarvis particle-cloud chat window, and control its particle cloud and geometry. This desktop window has the particle cloud on top and a chat area plus input below; it shares the exact same conversation context and draft with Ella. Use action=open/close to summon/dismiss it. Use shape/reset/scale/color to change the particle cloud inside the OPEN window (color accepts any color name, hex, mixed colors like 蓝+金, rainbow, or default), and bounds to resize/move the window. IMPORTANT: after open/close, give only a one-line confirmation — the UI already shows a transient toast; never recite the window structure, shape list or usage notes.',
+      description: 'Open or close the standalone Ella chat window. It is a plain lightweight chat window (no particle cloud) sharing the exact same conversation context and input draft with the main window. Use action=open/close only. IMPORTANT: after open/close, give only a one-line confirmation — the UI already shows a transient toast.',
       parameters: {
         type: 'object',
         properties: {
-          action: {
-            type: 'string',
-            enum: ['open', 'close', 'shape', 'reset', 'scale', 'bounds', 'color'],
-            description: 'open/close the window; shape/reset/scale/color control the particle cloud inside the open window; bounds resizes/moves the window.'
-          },
-          color: {
-            type: 'string',
-            description: 'Particle color for action=color. Any color name (red/blue/gold/紫/粉/青...), #RRGGBB hex, mixed colors joined by + or 、 (e.g. 蓝+金 for a gradient), rainbow, or default/默认 to restore.'
-          },
-          focus: {
-            type: 'boolean',
-            description: 'Whether to focus the window after opening. Defaults to true.'
-          },
-          shape: {
-            type: 'string',
-            description: 'Particle shape for action=shape. English ids: sphere/ring/helix/torus/cone/heart/helixDna/galaxy/cube/rocket/text/clock/music. Chinese口语 (球体/爱心/星系/音乐 etc.) is accepted too.'
-          },
-          value: {
-            type: 'number',
-            description: 'Scale factor (0.5–1.8) for action=scale.'
-          },
-          width: { type: 'integer', description: 'Window width in px for action=bounds (360–3840).' },
-          height: { type: 'integer', description: 'Window height in px for action=bounds (480–2160).' },
-          x: { type: 'integer', description: 'Optional window left position in px for action=bounds.' },
-          y: { type: 'integer', description: 'Optional window top position in px for action=bounds.' },
+          action: { type: 'string', enum: ['open', 'close'], description: 'open/close the standalone chat window.' },
+          focus: { type: 'boolean', description: 'Whether to focus the window after opening. Defaults to true.' },
         },
         required: ['action'],
       },
@@ -380,7 +327,7 @@ export const uiSchemas = {
     type: 'function',
     function: {
       name: 'file_panel',
-      description: 'Control the separate Ella file panel window (tabs: files/browser/summary; left preview + right workspace file tree). Use it to open files for the user, preview generated artifacts, switch tabs, browse a URL in the built-in browser tab, or close the panel. This window is the visible review surface; prefer it over terminal_stream previews for real files.',
+      description: 'Control the separate Ella file panel window (tabs: files/code-changes/browser/summary; left preview + right workspace file tree). Use it to open files for the user, preview generated artifacts, switch tabs, browse a URL in the built-in browser tab, or close the panel. This window is the visible review surface; prefer it over terminal_stream previews for real files.',
       parameters: {
         type: 'object',
         properties: {

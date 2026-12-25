@@ -15,7 +15,6 @@ import { homeSchemas } from './schemas/home.js'
 import { apiCapabilitySchemas } from './schemas/api-capabilities.js'
 import { BUILTIN_BROWSER_ALLOWED_TOOLS } from '../mcp/chrome-devtools-server.js'
 import { computerSchemas } from '../fusion/schemas/computer.js'
-import { particleSchemas } from '../fusion/particle-tools.js'
 
 export const BUILTIN_SCHEMA_GROUPS = Object.freeze([
   ['comms', commsSchemas],
@@ -35,7 +34,6 @@ export const BUILTIN_SCHEMA_GROUPS = Object.freeze([
   ['api-capabilities', apiCapabilitySchemas],
   // 融合版：内置键鼠控制电脑 MCP（决策5+审理意见）
   ['computer', computerSchemas],
-  ['particle', particleSchemas],
 ])
 
 // Reserve retired aliases and built-in browser names so installed

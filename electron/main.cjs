@@ -634,11 +634,9 @@ let terminalStreamWindow = null
 let terminalStreamWindowStreamId = null
 let terminalStreamWindowHoldOpen = false
 let fileViewerWindow = null
-let codeChangesWindow = null
 let wakeProbeWindow = null
 let voiceOrbWindow = null
 let jarvisChatWindow = null
-let particleStageWindow = null
 let computerControlWindow = null
 let controlOverlayWindow = null
 let virtualCursorWindow = null
@@ -657,12 +655,9 @@ global.terminalStreamBridge = terminalStreamBridge
 // 独立文件查看器窗口：后端或渲染层 emit fileViewerBridge('open') 唤起，复用命令窗口避让体系
 const fileViewerBridge = new EventEmitter()
 global.fileViewerBridge = fileViewerBridge
-// 外部粒子云对话窗口：后端 emit jarvisChatBridge 唤起，与命令处理窗口同款外部调用方式
+// 独立普通对话窗口：后端 emit jarvisChatBridge('open'/'close') 唤起，与主窗口共享上下文
 const jarvisChatBridge = new EventEmitter()
 global.jarvisChatBridge = jarvisChatBridge
-// 独立纯粒子云全屏展示窗口：不带聊天/控制条，供 AI 展示造型/文字/莫比乌斯带等内容。
-const particleStageBridge = new EventEmitter()
-global.particleStageBridge = particleStageBridge
 global.getEllaWindowLayoutSnapshot = getEllaWindowLayoutSnapshot
 global.ellaAppControl = {
   restart() {
@@ -1606,9 +1601,10 @@ function createFileViewerWindow(payload = {}) {
   const url = backendUrl(backendPort, `/file-viewer?path=${encodeURIComponent(filePath)}`
     + (cleanTitle ? `&title=${encodeURIComponent(cleanTitle)}` : '')
     + (cleanTab ? `&tab=${encodeURIComponent(cleanTab)}` : ''))
-  const windowTitle = cleanTitle ? `Ella · ${cleanTitle}` : 'Ella 文件查看器'
-  const viewerPayload = { width: 760, height: 620, ...payload, arrangeSidecar: false }
-  const arrangeOpts = { arrangeSidecar: false }
+  const windowTitle = cleanTitle ? `Ella · ${cleanTitle}` : 'Ella 文件面板'
+  // 与命令执行窗口同款避让：允许在必要时并排压缩主窗口，确保文件面板不遮挡主窗口与其他辅助窗口。
+  const viewerPayload = { width: 760, height: 620, ...payload, arrangeSidecar: true }
+  const arrangeOpts = { arrangeSidecar: true }
 
   if (fileViewerWindow && !fileViewerWindow.isDestroyed()) {
     fileViewerWindow.setTitle(windowTitle)
@@ -1624,10 +1620,11 @@ function createFileViewerWindow(payload = {}) {
     minWidth: 420,
     minHeight: 320,
     show: false,
-    backgroundColor: '#07070b',
+    backgroundColor: '#f5f7f9',
     title: windowTitle,
     icon: getAppIconPath(),
     webPreferences: {
+      preload: path.join(__dirname, 'file-viewer-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
@@ -1658,36 +1655,14 @@ fileViewerBridge.on('control', (payload = {}) => {
 })
 ipcMain.on('file-viewer:open', (_event, payload = {}) => createFileViewerWindow(payload))
 ipcMain.on('file-viewer:close', () => closeFileViewerWindow())
-
-// ─── 代码变更独立窗口（Git diff 视图，与文件面板同款避让原则）───
-function createCodeChangesWindow(payload = {}) {
-  const focusWindow = payload.focus !== false
-  const url = backendUrl(backendPort, '/code-changes')
-  const viewerPayload = { width: 880, height: 640, ...payload, arrangeSidecar: false }
-  const arrangeOpts = { arrangeSidecar: false }
-  if (codeChangesWindow && !codeChangesWindow.isDestroyed()) {
-    codeChangesWindow.setBounds(chooseTerminalStreamBounds(viewerPayload, codeChangesWindow, arrangeOpts), false)
-    codeChangesWindow.loadURL(url)
-    showDesktopWindow(codeChangesWindow, focusWindow)
-    return
-  }
-  const initialBounds = chooseTerminalStreamBounds(viewerPayload, null, arrangeOpts)
-  codeChangesWindow = new BrowserWindow({
-    ...initialBounds,
-    minWidth: 520,
-    minHeight: 360,
-    show: false,
-    backgroundColor: '#07070b',
-    title: 'Ella 代码变更',
-    icon: getAppIconPath(),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+ipcMain.handle('file-viewer:pick-file', async () => {
+  const { dialog } = require('electron')
+  const result = await dialog.showOpenDialog({
+    title: '在 Ella 文件面板中打开文件',
+    properties: ['openFile'],
   })
-  codeChangesWindow.loadURL(url)
-  showDesktopWindow(codeChangesWindow, focusWindow)
-  codeChangesWindow.on('closed', () => { codeChangesWindow = null })
-}
-
-ipcMain.on('code-changes:open', () => createCodeChangesWindow())
+  return result.canceled ? null : (result.filePaths[0] || null)
+})
 
 // 右侧工具栏 + 加号菜单：一个入口按类型打开对应独立窗口（遵循既有避让体系）
 ipcMain.on('ella-rail:open', (_event, payload = {}) => {
@@ -1695,30 +1670,25 @@ ipcMain.on('ella-rail:open', (_event, payload = {}) => {
   if (kind === 'summary') {
     createFileViewerWindow({ tab: 'summary', title: '任务摘要', focus: true })
   } else if (kind === 'files') {
-    createFileViewerWindow({ tab: 'files', title: '项目与文件', focus: true })
+    const tab = ['files', 'browser', 'summary', 'code-changes'].includes(payload?.tab) ? payload.tab : 'files'
+    createFileViewerWindow({ tab, title: tab === 'code-changes' ? '代码变更' : '项目与文件', focus: true })
+  } else if (kind === 'code-changes') {
+    createFileViewerWindow({ tab: 'code-changes', title: '代码变更', focus: true })
   } else if (kind === 'side-chat') {
     createJarvisChatWindow({ focus: true })
-  } else if (kind === 'code-changes') {
-    createCodeChangesWindow({ focus: true })
   } else if (kind === 'terminal') {
     createTerminalStreamWindow({ title: 'Ella 安全终端', stream_id: 'default', focus: true })
   }
 })
 
-// ─── 外部粒子云对话窗口 ───
-// 与命令处理窗口同款：后端 emit jarvisChatBridge('open'/'close') 唤起一个独立 BrowserWindow。
-// 页面上方 iframe 粒子云（含预设/面板），下方对话区+输入框；通过后端 SSE 与主窗口共享上下文。
+// ─── 独立普通对话窗口（无粒子云，与命令窗口同款避让原则）───
 function createJarvisChatWindow(payload = {}) {
   const focusWindow = payload.focus !== false
   const url = backendUrl(backendPort, '/jarvis-chat')
-  // 辅助窗口统一自动排位：跟随主窗口所在显示器（主窗口不可见时跟随鼠标所在屏幕），
-  // 避开主窗口与其他辅助窗口，且完整落在工作区内 —— 避免多屏下窗口跑到未知屏幕找不到。
-  // arrangeSidecar:false：打开粒子云不应反向压缩主窗口宽度。
-  const auxPayload = { width: 560, height: 860 }
-  const arrangeOpts = { arrangeSidecar: false }
+  const auxPayload = { width: 520, height: 740, ...payload, arrangeSidecar: true }
+  const arrangeOpts = { arrangeSidecar: true }
   if (jarvisChatWindow && !jarvisChatWindow.isDestroyed()) {
-    jarvisChatWindow.setTitle('Ella · 粒子云对话')
-    // 每次 open 都重新排位：主窗口移动/切屏后也能把窗口带回正确的显示器与可见区域。
+    jarvisChatWindow.setTitle('Ella · 独立对话')
     const next = chooseTerminalStreamBounds(auxPayload, jarvisChatWindow, arrangeOpts)
     if (next) {
       const cur = jarvisChatWindow.getBounds()
@@ -1726,24 +1696,20 @@ function createJarvisChatWindow(payload = {}) {
         jarvisChatWindow.setBounds(next, false)
       }
     }
-    // 复用已存在的窗口：统一走 showDesktopWindow，"不抢焦点"场景也能正确 showInactive。
     showDesktopWindow(jarvisChatWindow, focusWindow)
     return
   }
   const initialBounds = chooseTerminalStreamBounds(auxPayload, null, arrangeOpts)
   const win = new BrowserWindow({
     ...initialBounds,
-    minWidth: 420,
-    minHeight: 560,
+    minWidth: 400,
+    minHeight: 480,
     show: false,
-    // 用户要求白色背景：粒子云窗口整体铺白底（页面侧也改为 #fff）。
-    // 用不透明白底，避免 Windows 上透明窗口出现黑边/白边问题。
     transparent: false,
-    backgroundColor: '#ffffff',
-    title: 'Ella · 粒子云对话',
+    backgroundColor: '#f5f7f9',
+    title: 'Ella · 独立对话',
     icon: getAppIconPath(),
     webPreferences: {
-      preload: path.join(__dirname, 'jarvis-chat-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
@@ -1751,9 +1717,6 @@ function createJarvisChatWindow(payload = {}) {
   })
   jarvisChatWindow = win
 
-  // 显示兜底：ready-to-show 只在首帧真正渲染时触发一次。若目标 URL 已被缓存、
-  // 或 did-finish-load 早于监听器绑定，事件可能不再触发，窗口永远停在隐藏态 ——
-  // 这就是"部分命令能打开、部分打不开"的根因。用一次性定时器保证窗口一定现身。
   let shown = false
   const reveal = () => {
     if (shown) return
@@ -1763,53 +1726,18 @@ function createJarvisChatWindow(payload = {}) {
   }
   const revealTimer = setTimeout(reveal, 400)
   win.once('ready-to-show', reveal)
-  // 页面加载完成/失败都强制显示（失败也显示，让用户看到错误页而不是"什么都没发生"）。
   win.webContents.on('did-finish-load', reveal)
   win.webContents.on('did-fail-load', reveal)
 
   win.loadURL(url)
-  // 竞态防护：旧窗口的 closed 事件不能把"新窗口"的引用清掉（快速 close→open 场景）。
   win.on('closed', () => { if (jarvisChatWindow === win) jarvisChatWindow = null })
 }
 
 jarvisChatBridge.on('open', (payload = {}) => createJarvisChatWindow(payload))
-jarvisChatBridge.on('close', (payload = {}) => {
+jarvisChatBridge.on('close', () => {
   if (jarvisChatWindow && !jarvisChatWindow.isDestroyed()) jarvisChatWindow.close()
   jarvisChatWindow = null
 })
-
-// 让 AI 能操作已打开的粒子云辅助窗口：造型 / 复位 / 缩放 / 窗口尺寸位置 / 粒子音乐数据。
-// 统一经 webContents.send('jarvis-chat:control') 下发给渲染页，由页面转发给 iframe（embed.js）。
-function sendJarvisChatControl(payload = {}) {
-  if (!jarvisChatWindow || jarvisChatWindow.isDestroyed()) {
-    return { ok: false, error: '粒子云窗口未打开' }
-  }
-  jarvisChatWindow.webContents.send('jarvis-chat:control', payload)
-  return { ok: true }
-}
-jarvisChatBridge.on('control', (payload = {}) => { sendJarvisChatControl(payload) })
-
-// 调整粒子云窗口尺寸/位置（bounds）。支持仅传 width/height（保持左上）或传 x/y。
-function setJarvisChatBounds(payload = {}) {
-  if (!jarvisChatWindow || jarvisChatWindow.isDestroyed()) {
-    return { ok: false, error: '粒子云窗口未打开' }
-  }
-  const cur = jarvisChatWindow.getBounds()
-  const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v)))
-  const raw = {
-    x: Number.isFinite(payload.x) ? Math.round(payload.x) : cur.x,
-    y: Number.isFinite(payload.y) ? Math.round(payload.y) : cur.y,
-    width: clamp(payload.width ?? cur.width, 360, 3840),
-    height: clamp(payload.height ?? cur.height, 480, 2160),
-  }
-  // 即便指定了坐标，也夹取到目标显示器工作区，避免窗口被放到屏幕外找不到。
-  const display = getDisplayForTerminalWindow(raw)
-  const next = fitBoundsToWorkArea(raw, display.workArea)
-  jarvisChatWindow.setBounds(next)
-  return { ok: true, bounds: next }
-}
-jarvisChatBridge.on('bounds', (payload = {}) => { setJarvisChatBounds(payload) })
-global.setJarvisChatBounds = setJarvisChatBounds
 
 ipcMain.on('jarvis-chat:open', () => createJarvisChatWindow({ focus: true }))
 ipcMain.on('jarvis-chat:close', () => {
@@ -1818,93 +1746,6 @@ ipcMain.on('jarvis-chat:close', () => {
 })
 ipcMain.on('jarvis-chat:minimize', () => {
   if (jarvisChatWindow && !jarvisChatWindow.isDestroyed()) jarvisChatWindow.minimize()
-})
-
-// ─── 独立纯粒子云全屏展示窗口 ───
-// 与 jarvis-chat 不同：这个窗口只有粒子云，没有聊天/输入/控制条，用于 AI 向用户
-// 展示造型、文字、莫比乌斯带等内容（"把粒子云全屏放出来给我看"）。用真正的 OS
-// 全屏 setFullScreen(true)，规避 iframe requestFullscreen 受 allow 属性限制的问题。
-function createParticleStageWindow(payload = {}) {
-  const focusWindow = payload.focus !== false
-  // embed=1&white=1：复用白底粒子舞台；chrome=0：embed.js 据此跳过控制条渲染。
-  const url = backendUrl(backendPort, '/src/ui/jarvis-orb/orb.html?embed=1&white=1&chrome=0')
-  if (particleStageWindow && !particleStageWindow.isDestroyed()) {
-    if (payload.fullscreen !== false && !particleStageWindow.isFullScreen()) {
-      particleStageWindow.setFullScreen(true)
-    }
-    showDesktopWindow(particleStageWindow, focusWindow)
-    return
-  }
-  const { screen } = require('electron')
-  const display = screen.getDisplayMatching(screen.getCursorScreenPoint())
-  const win = new BrowserWindow({
-    x: display.bounds.x,
-    y: display.bounds.y,
-    width: display.bounds.width,
-    height: display.bounds.height,
-    minWidth: 480,
-    minHeight: 320,
-    show: false,
-    fullscreen: payload.fullscreen !== false,
-    frame: false,
-    transparent: false,
-    backgroundColor: '#ffffff',
-    title: 'Ella · 粒子云展示',
-    icon: getAppIconPath(),
-    webPreferences: {
-      preload: path.join(__dirname, 'particle-stage-preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  })
-  particleStageWindow = win
-
-  let shown = false
-  const reveal = () => {
-    if (shown) return
-    shown = true
-    clearTimeout(revealTimer)
-    if (!win.isDestroyed()) showDesktopWindow(win, focusWindow)
-  }
-  const revealTimer = setTimeout(reveal, 400)
-  win.once('ready-to-show', reveal)
-  win.webContents.on('did-finish-load', reveal)
-  win.webContents.on('did-fail-load', reveal)
-  win.loadURL(url)
-  win.on('closed', () => { if (particleStageWindow === win) particleStageWindow = null })
-}
-
-// AI 下发控制（造型/文字/颜色/状态/复位）：转给 iframe（embed.js 的 message 协议）。
-function sendParticleStageControl(payload = {}) {
-  if (!particleStageWindow || particleStageWindow.isDestroyed()) {
-    return { ok: false, error: '粒子云展示窗口未打开' }
-  }
-  particleStageWindow.webContents.send('particle-stage:control', payload)
-  return { ok: true }
-}
-
-particleStageBridge.on('open', (payload = {}) => createParticleStageWindow(payload))
-particleStageBridge.on('close', () => {
-  if (particleStageWindow && !particleStageWindow.isDestroyed()) particleStageWindow.close()
-  particleStageWindow = null
-})
-particleStageBridge.on('control', (payload = {}) => { sendParticleStageControl(payload) })
-particleStageBridge.on('fullscreen', (payload = {}) => {
-  if (!particleStageWindow || particleStageWindow.isDestroyed()) return
-  const on = payload.value !== false
-  particleStageWindow.setFullScreen(on)
-})
-
-ipcMain.on('particle-stage:close', () => {
-  if (particleStageWindow && !particleStageWindow.isDestroyed()) particleStageWindow.close()
-  particleStageWindow = null
-})
-// Esc 退出展示窗口（渲染页 preload 捕获 Esc 后发这个 IPC）。
-ipcMain.on('particle-stage:exit', () => {
-  if (!particleStageWindow || particleStageWindow.isDestroyed()) return
-  if (particleStageWindow.isFullScreen()) particleStageWindow.setFullScreen(false)
-  else particleStageWindow.close()
 })
 
 // ─────────────────────────────────────────────────────────────

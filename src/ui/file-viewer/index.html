@@ -11,7 +11,7 @@
     --muted: #9290a4; --border: #262436; --accent: #a855f7;
     --accent-soft: rgba(168,85,247,.16); --code-bg: #0d0d14;
   }
-  body.light {
+  body.light, body[data-theme="arctic"], body[data-theme="sand"] {
     --bg: #f7f8fa; --panel: #ffffff; --panel2: #fbfbfd; --fg: #1b1b26;
     --muted: #6b6b80; --border: #e3e4ea; --code-bg: #f4f5f9;
     color-scheme: light;
@@ -37,8 +37,30 @@
   .tab-add {
     margin-left: auto; align-self: center; width: 26px; height: 26px; border-radius: 7px;
     display: grid; place-items: center; color: var(--muted); cursor: pointer; font-size: 16px;
+    flex: 0 0 auto;
   }
   .tab-add:hover { background: var(--accent-soft); color: var(--fg); }
+  .tab-file {
+    max-width: 190px; flex: 0 1 190px; padding-right: 6px; gap: 6px;
+    color: var(--muted); border-bottom-color: transparent;
+  }
+  .tab-file .tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab-file .tab-close {
+    flex: 0 0 auto; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center;
+    font-size: 12px; line-height: 1; opacity: .55;
+  }
+  .tab-file .tab-close:hover { opacity: 1; background: var(--accent-soft); }
+  .tab-file.active { color: var(--fg); border-bottom-color: var(--accent); background: var(--accent-soft); }
+  .rail-menu-sep { height: 1px; margin: 5px 4px; background: var(--border); }
+  .new-file-bar {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    border-bottom: 1px solid var(--border); background: var(--panel2);
+  }
+  .new-file-bar input {
+    flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 12px; outline: none;
+  }
+  .new-file-bar input:focus { border-color: var(--accent); }
   .rail-menu {
     position: fixed; top: 44px; right: 10px; z-index: 999; min-width: 168px;
     padding: 6px; border: 1px solid var(--border); border-radius: 10px;
@@ -91,7 +113,7 @@
     font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden;
   }
   .tree-row:hover { background: rgba(168,85,247,.08); }
-  .tree-row.selected { background: var(--accent-soft); color: #e9d5ff; }
+  .tree-row.selected { background: var(--accent-soft); color: var(--fg); }
   .tree-row .chev { width: 10px; flex: 0 0 10px; color: var(--muted); font-size: 10px; }
   .tree-row .fico { width: 17px; flex: 0 0 17px; text-align: center; font-size: 12px; font-weight: 600; }
   .tree-row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -154,14 +176,28 @@
   .simple-pane .card { border: 1px solid var(--border); border-radius: 12px; padding: 18px; background: var(--panel); color: var(--muted); font-size: 12.5px; }
   .error { padding: 40px; text-align: center; color: #fca5a5; font-size: 14px; }
   .hidden { display: none !important; }
+  .doc p, .doc li, .code-view, .doc pre code { color: var(--fg); }
+  .line-no { color: var(--muted); }
+  .doc code { color: var(--fg); }
+  #pane-code-changes { flex-direction: column; }
+  #pane-code-changes iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 </style>
+<link rel="stylesheet" href="/src/ui/brain-ui/theme-glass.css">
 </head>
 <body>
 <div class="tabbar">
   <div class="tab active" data-tab="files"><span class="ico">📄</span>文件</div>
+  <div class="tab" data-tab="code-changes"><span class="ico">⇄</span>代码变更</div>
   <div class="tab" data-tab="browser"><span class="ico">🌐</span>浏览器</div>
   <div class="tab" data-tab="summary"><span class="ico">📋</span>任务摘要</div>
-  <div class="tab-add" id="tab-add" title="更多面板">+</div>
+  <div id="file-tabs" style="display:flex;align-items:stretch;gap:2px;min-width:0;overflow-x:auto;border-left:1px solid var(--border);margin-left:4px;padding-left:4px;"></div>
+  <div class="tab-add" id="tab-add" title="新建 / 打开新窗口">+</div>
+</div>
+<div class="new-file-bar hidden" id="new-file-bar">
+  <span style="font-size:11px;color:var(--muted);white-space:nowrap;">新文件名</span>
+  <input type="text" id="new-file-name" placeholder="例如 notes.md" autocomplete="off" spellcheck="false">
+  <button class="btn" id="new-file-ok" type="button">创建</button>
+  <button class="btn" id="new-file-cancel" type="button">取消</button>
 </div>
 <div class="panes">
   <div class="pane active" id="pane-files">
@@ -180,6 +216,9 @@
       <div class="tree-head"><span class="cwd" id="tree-cwd">workspace</span><button class="btn icon" id="tree-refresh" title="刷新">↻</button><button class="btn icon" id="tree-up" title="上级目录">↑</button></div>
       <div class="tree-list" id="tree-list"></div>
     </div>
+  </div>
+  <div class="pane" id="pane-code-changes">
+    <iframe src="/code-changes" title="代码变更" style="flex:1;width:100%;border:0;background:var(--bg);"></iframe>
   </div>
   <div class="pane" id="pane-browser">
     <div class="browser-wrap" id="browser-wrap">
@@ -308,22 +347,100 @@
       viewport.innerHTML='<div class="empty-preview"><div class="glyph">'+(data.kind==='too_large'?'📦':'❓')+'</div><div>'+(data.kind==='too_large'?'文件过大，无法在查看器中预览':'二进制文件，无法直接预览')+' · '+formatSize(data.size||0)+'</div></div>'
     } catch(err) { viewport.innerHTML='<div class="error">无法打开文件：'+esc(err.message)+'</div>' }
   }
-  async function loadTree(dir) {
-    treeDir=dir||treeDir
+  let workspaceRoot = ''
+  async function loadTree(dir, reset = false) {
+    treeDir = reset ? '' : (dir || treeDir)
     try {
-      const res=await fetch('/file-viewer/tree'+(treeDir?'?path='+encodeURIComponent(treeDir):''))
+      const res=await fetch('/file-viewer/tree'+(treeDir?'?path='+encodeURIComponent(treeDir):''), { cache:'no-store' })
       const data=await res.json()
       if(!res.ok||!data.ok) throw new Error(data.error||'HTTP '+res.status)
       treeDir=data.path
+      if(!workspaceRoot || reset || !treeDir.startsWith(workspaceRoot)) workspaceRoot = data.path
       treeCwd.textContent=data.path
       treeList.replaceChildren()
       for(const item of data.entries){
         const row=document.createElement('div');row.className='tree-row'
         row.innerHTML='<span class="chev">'+(item.type==='dir'?'▸':'')+'</span><span class="fico">'+esc(fileIcon(item.name,item.type))+'</span><span class="label">'+esc(item.name)+'</span><span class="meta">'+(item.type==='dir'?'':formatSize(item.size))+'</span>'
-        row.addEventListener('click',()=>{if(item.type==='dir')loadTree(item.path);else{[...treeList.children].forEach(n=>n.classList.remove('selected'));row.classList.add('selected');openFile(item.path)}})
+        row.addEventListener('click',()=>{if(item.type==='dir')loadTree(item.path);else openFileTab(item.path, item.name, row)})
         treeList.appendChild(row)
       }
     } catch(err) { treeList.innerHTML='<div class="error" style="padding:18px">'+esc(err.message)+'</div>' }
+  }
+
+  // ── TRAE 风格：点击文件在上方标签栏新增/激活标签 ──
+  const fileTabsEl = document.getElementById('file-tabs')
+  const openTabs = []
+  let activeFilePath = ''
+  function renderFileTabs() {
+    fileTabsEl.replaceChildren()
+    for (const tab of openTabs) {
+      const el = document.createElement('div')
+      el.className = 'tab tab-file' + (tab.path === activeFilePath ? ' active' : '')
+      el.dataset.filePath = tab.path
+      el.innerHTML = '<span class="ico">📄</span><span class="tab-label">'+esc(tab.name)+'</span><button class="tab-close" type="button" title="关闭标签">×</button>'
+      el.addEventListener('click', e => {
+        if (e.target.closest('.tab-close')) { closeFileTab(tab.path); return }
+        activateFileTab(tab.path)
+      })
+      fileTabsEl.appendChild(el)
+    }
+  }
+  function activateFileTab(path) {
+    const tab = openTabs.find(t => t.path === path)
+    if (!tab) return
+    activeFilePath = path
+    renderFileTabs()
+    switchTab('files')
+    void openFile(path, tab.name)
+  }
+  function closeFileTab(path) {
+    const idx = openTabs.findIndex(t => t.path === path)
+    if (idx < 0) return
+    openTabs.splice(idx, 1)
+    if (activeFilePath === path) {
+      const next = openTabs[Math.min(idx, openTabs.length - 1)]
+      activeFilePath = next ? next.path : ''
+      if (next) void openFile(next.path, next.name)
+      else viewport.innerHTML = '<div class="empty-preview"><div class="glyph">📄</div><div>从文件树中选择文件即可在此处预览</div></div>'
+    }
+    renderFileTabs()
+  }
+  async function openFileTab(path, title, row) {
+    if (!path) return
+    const name = title || path.split(/[\\/]/).pop() || path
+    if (!openTabs.some(t => t.path === path)) openTabs.push({ path, name })
+    activeFilePath = path
+    renderFileTabs()
+    switchTab('files')
+    if (row) { [...treeList.children].forEach(n => n.classList.remove('selected')); row.classList.add('selected') }
+    await openFile(path, name)
+  }
+
+  // 工作空间跟随：后端返回的树根即当前激活工作空间，切换后自动重置并刷新
+  let lastWorkspaceKey = ''
+  async function syncWorkspace(force = false) {
+    try {
+      const res = await fetch('/workspaces', { cache: 'no-store' })
+      const d = await res.json()
+      if (!d?.ok) return
+      const key = `${d.activeId || d.active?.id || 0}|${d.active?.cwd || ''}|${d.activeTaskId || 0}`
+      if (!force && key === lastWorkspaceKey) return
+      const changed = lastWorkspaceKey && key !== lastWorkspaceKey
+      lastWorkspaceKey = key
+      if (changed) {
+        openTabs.length = 0
+        activeFilePath = ''
+        renderFileTabs()
+        currentFile = null
+        fileNameEl.textContent = '预览'
+        filePathEl.textContent = ''
+        toggleBtn.hidden = true
+        systemBtn.hidden = true
+        document.title = 'Ella 文件面板'
+        viewport.innerHTML = '<div class="empty-preview"><div class="glyph">📄</div><div>已切换到新工作空间，从文件树中选择文件即可预览</div></div>'
+      }
+      await loadTree('', true)
+    } catch {}
   }
   async function loadContextUsage() {
     try {
@@ -346,32 +463,18 @@
       document.getElementById('ctx-note').textContent = note
     } catch (e) { document.getElementById('ctx-note').textContent = '用量读取失败' }
   }
-  function luminance(hex) {
-    const m = String(hex||'').match(/^#?([0-9a-f]{6})$/i)
-    if (!m) return null
-    const n = parseInt(m[1],16)
-    const rgb = [(n>>16)&255,(n>>8)&255,n&255].map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)})
-    return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2]
-  }
   function applyPanelTheme() {
+    // 面板主题唯一跟随主界面主题（浅色 arctic/sand → 白，深色 → 黑），
+    // 避免音乐取色测试功能让浮层与窗口背景明暗错位。
     let theme = ''
     try { theme = localStorage.getItem('jarvis-brain-ui-theme') || '' } catch {}
-    try { if (document.body.dataset.theme) theme = document.body.dataset.theme } catch {}
-    // 音乐主题：仅当音乐尼莫取色（测试功能）开启时，按取色深度切换（浅色封面→白，深色封面→黑）
-    let nimoEnabled = true
-    try { nimoEnabled = localStorage.getItem('ella-music-nimo-enabled') !== 'false' } catch {}
-    if (nimoEnabled) {
-      let musicColor = ''
-      try { musicColor = localStorage.getItem('ella_music_color') || '' } catch {}
-      const lum = luminance(musicColor)
-      if (lum != null && lum >= 0.62) theme = 'light'
-      else if (lum != null && lum <= 0.28) theme = 'midnight'
-    }
-    document.body.classList.toggle('light', theme === 'light' || theme === 'arctic' || theme === 'sand')
+    const isLight = theme === 'light' || theme === 'arctic' || theme === 'sand'
+    document.body.classList.toggle('light', isLight)
+    document.body.dataset.theme = isLight ? 'arctic' : (theme || 'midnight')
   }
   function switchTab(tab) {
-    if (!['files','browser','summary'].includes(tab)) return false
-    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab))
+    if (!['files','browser','summary','code-changes'].includes(tab)) return false
+    document.querySelectorAll('.tab[data-tab]').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab))
     document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+tab))
     if (tab === 'summary') { loadContextUsage(); loadTokenUsage() }
     return true
@@ -380,49 +483,102 @@
     // 网页浏览由 Ella 内置/外部浏览器控制，本 tab 仅作入口提示
     return switchTab('browser')
   }
-  document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>switchTab(tab.dataset.tab)))
-  // 加号：打开新独立窗口菜单（任务摘要/文件/侧边对话/代码变更/安全终端）
+  document.querySelectorAll('.tab[data-tab]').forEach(tab=>tab.addEventListener('click',()=>switchTab(tab.dataset.tab)))
+
+  // 加号：新建文件 / 打开本地文件 / 打开新窗口（TRAE 风格，真正可用）
+  const newFileBar = document.getElementById('new-file-bar')
+  const newFileName = document.getElementById('new-file-name')
+  function showNewFileBar(show) {
+    newFileBar.classList.toggle('hidden', !show)
+    if (show) { newFileName.value = ''; setTimeout(() => newFileName.focus(), 0) }
+  }
+  async function submitNewFile() {
+    const name = newFileName.value.trim()
+    if (!name) return
+    try {
+      const res = await fetch('/file-viewer/new-file', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || '创建失败')
+      showNewFileBar(false)
+      await loadTree('', true)
+      await openFileTab(data.path, data.name)
+    } catch (e) {
+      newFileName.title = e.message
+      newFileName.select()
+    }
+  }
+  document.getElementById('new-file-ok').addEventListener('click', submitNewFile)
+  document.getElementById('new-file-cancel').addEventListener('click', () => showNewFileBar(false))
+  newFileName.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); submitNewFile() }
+    if (e.key === 'Escape') { e.preventDefault(); showNewFileBar(false) }
+  })
+
   const tabAdd = document.getElementById('tab-add')
   let railMenu = null
   tabAdd?.addEventListener('click', (e) => {
     e.stopPropagation()
     if (railMenu) { railMenu.remove(); railMenu = null; return }
-    const items = [
-      ['summary', '📋', '任务摘要'], ['files', '📄', '文件'], ['side-chat', '💬', '侧边对话'],
-      ['code-changes', '⇄', '代码变更'], ['terminal', '⌨', '安全终端'],
-    ]
     railMenu = document.createElement('div')
     railMenu.className = 'rail-menu'
-    railMenu.innerHTML = items.map(([kind, ico, label]) =>
-      `<button type="button" data-kind="${kind}"><span>${ico}</span><span>${label}</span></button>`).join('')
+    railMenu.innerHTML = `
+      <button type="button" data-act="new-file"><span>📝</span><span>新建文件</span></button>
+      <button type="button" data-act="pick-file"><span>📂</span><span>打开本地文件…</span></button>
+      <div class="rail-menu-sep"></div>
+      <div class="ella-rail-menu-title">打开新窗口</div>
+      <button type="button" data-act="rail" data-kind="summary"><span>📋</span><span>任务摘要</span></button>
+      <button type="button" data-act="rail" data-kind="side-chat"><span>💬</span><span>独立对话</span></button>
+      <button type="button" data-act="rail" data-kind="terminal"><span>⌨</span><span>安全终端</span></button>`
     document.body.appendChild(railMenu)
-    railMenu.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
-      const kind = btn.dataset.kind
+    railMenu.querySelectorAll('button').forEach(btn => btn.addEventListener('click', async () => {
+      const act = btn.dataset.act
       railMenu?.remove(); railMenu = null
-      if (window.ella?.openRail) window.ella.openRail({ kind })
-      else if (kind === 'terminal') window.open('/terminal-stream', '_blank', 'noopener')
-      else if (kind === 'code-changes') window.open('/code-changes', '_blank', 'noopener')
+      if (act === 'new-file') { switchTab('files'); showNewFileBar(true); return }
+      if (act === 'pick-file') {
+        const picked = await window.ella?.pickFile?.()
+        if (picked) await openFileTab(picked)
+        return
+      }
+      if (act === 'rail') {
+        const kind = btn.dataset.kind
+        if (window.ella?.openRail) window.ella.openRail({ kind })
+        else if (kind === 'terminal') window.open('/terminal-stream', '_blank', 'noopener')
+        else if (kind === 'side-chat') window.open('/jarvis-chat', '_blank', 'noopener')
+        else if (kind === 'summary') window.open('/file-viewer?tab=summary', '_blank', 'noopener')
+      }
     }))
   })
-  document.addEventListener('click', () => { railMenu?.remove(); railMenu = null })
-  document.getElementById('tree-refresh').addEventListener('click',()=>loadTree())
-  document.getElementById('tree-up').addEventListener('click',()=>{if(!treeDir)return;const p=treeDir.replace(/[\\/]+$/,'');const parent=p.substring(0,p.lastIndexOf('/'));if(parent&&parent!==p)loadTree(parent)})
+  document.addEventListener('click', (e) => {
+    if (railMenu && !e.target.closest('.rail-menu') && e.target !== tabAdd) { railMenu.remove(); railMenu = null }
+  })
+  document.getElementById('tree-refresh').addEventListener('click',()=>loadTree('', true))
+  document.getElementById('tree-up').addEventListener('click',()=>{
+    const p = (treeDir || '').replace(/[\\/]+$/,'')
+    const parent = p.substring(0, p.lastIndexOf('/'))
+    if (parent && parent !== p && (!workspaceRoot || parent.startsWith(workspaceRoot))) loadTree(parent)
+    else loadTree('', true)
+  })
   // 供 AI 通过 file_panel 工具实时控制：window.ellaPanel.control({action, path, tab, url})
   window.ellaPanel = {
     control(p) {
       p = p || {}
       if (p.tab) switchTab(p.tab)
-      if (p.action === 'preview' && p.path) { switchTab('files'); return openFile(p.path) }
+      if (p.action === 'preview' && p.path) { switchTab('files'); return openFileTab(p.path) }
       if (p.action === 'tree' && p.path) { switchTab('files'); return loadTree(p.path) }
       if (p.action === 'navigate' && p.url) return navigate(p.url)
       if (p.action === 'open') return true
       return true
     },
-    openFile, loadTree, switchTab, navigate,
+    openFile, openFileTab, loadTree, switchTab, navigate,
   }
   applyPanelTheme()
   if (params.get('tab')) switchTab(params.get('tab'))
   window.addEventListener('storage', e => { if (/theme|music_color/.test(e.key||'')) applyPanelTheme() })
+  void syncWorkspace(true)
+  setInterval(() => void syncWorkspace(), 2000)
   async function loadTokenUsage() {
     try {
       const r = await fetch('/token-usage')
@@ -446,8 +602,7 @@
   setInterval(loadTokenUsage, 15000)
   loadContextUsage()
   loadTokenUsage()
-  loadTree()
-  if(initialPath) openFile(initialPath)
+  if(initialPath) void openFileTab(initialPath)
 </script>
 </body>
 </html>

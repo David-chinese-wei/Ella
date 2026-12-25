@@ -101,7 +101,7 @@ const CHANNEL_RULES_RE = /微信|飞书|discord|wecom|企微|渠道|发给|发�
 const PLATFORM_ROUTE_RE = /视频|电影|电视剧|人物|明星|名人|百科|b站|哔哩哔哩|youtube|bilibili|video|movie|celebrity|biography|wikipedia/i
 const VISUAL_TOOL_NAMES = new Set([
   'capability_demo', 'hotspot_mode', 'media_mode',
-  'person_card_mode', 'typhoon_mode', 'worldcup_mode', 'particle_control', 'jarvis_chat',
+  'person_card_mode', 'typhoon_mode', 'worldcup_mode', 'jarvis_chat',
 ])
 
 function shouldInjectVisualCore(userMessage, currentTools = [], isTick = false) {

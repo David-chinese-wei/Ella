@@ -33,7 +33,6 @@ const TOOL_RISK = {
   capability_demo: 'medium',
   terminal_stream: 'medium',
   jarvis_chat: 'low',
-  particle_present: 'low',
   send_file: 'low',
   open_in_folder: 'low',
   set_tick_interval: 'medium',

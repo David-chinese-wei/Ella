@@ -29,7 +29,7 @@ const createPrimaryPanel = () => `
     <button class="voice-btn" id="voice-btn" title="麦克风 开/关" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
     <button class="video-btn" id="video-btn" title="视频模式 (V)" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 11 5-3v8l-5-3z"/></svg></button>
     <button class="music-btn" id="music-btn" title="音乐模式 (M)" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
-    <button class="orb-chat-btn" id="orb-chat-btn" title="打开粒子云对话窗口" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button class="orb-chat-btn" id="orb-chat-btn" title="打开独立对话窗口" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg></button>
     <button class="computer-control-btn" id="computer-control-btn" title="电脑控制：让 Ella 接管键鼠操作电脑" type="button"><span class="cc-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="cc-label">电脑控制</span></button>
     <button class="settings-btn" id="settings-btn" title="设置" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.55V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.01a1.7 1.7 0 0 0 1.55 1.03H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z"/></svg></button>
   </header>
@@ -42,22 +42,7 @@ const createPrimaryPanel = () => `
   </button>
   <div class="workspace-popover" id="workspace-popover" hidden></div>
 
-  <!-- 回归白龙马原版排布：默认隐藏贾维斯粒子云卡片，左栏恢复原版思考流/心跳/行动日志。
-       如需恢复粒子云，移除下面的 hidden 即可（DOM 与桥接逻辑均保留）。 -->
-  <section class="jarvis-orb-card" id="jarvis-orb-card" aria-label="粒子云" hidden>
-    <div class="jarvis-orb-head">
-      <span class="jarvis-orb-title">粒子云 · JARVIS</span>
-      <span class="jarvis-orb-tools">
-        <button type="button" id="orb-persona-btn" class="jarvis-orb-btn" title="切换人格 Ella / 贾维斯">Ella</button>
-        <button type="button" id="orb-collapse-btn" class="jarvis-orb-btn" title="收起/展开粒子云">▾</button>
-      </span>
-    </div>
-    <div class="jarvis-orb-stage" id="jarvis-orb-stage">
-      <iframe id="jarvis-orb-frame" src="/src/ui/jarvis-orb/orb.html?embed=1" title="贾维斯粒子云" allow="fullscreen" scrolling="no"></iframe>
-    </div>
-  </section>
-
-  <!-- 语音球置顶：语言球是左栏的第一视觉焦点，紧随品牌栏下方。
+  <!-- 语音球置顶：语音球是左栏的第一视觉焦点，紧随品牌栏下方。
        其下依次是「用户消息处理器」标题、AI 活动状态、图例与消息记录流。 -->
   ${createVoicePanel()}
 
@@ -324,7 +309,6 @@ const createSettingsModal = () => `
         <button class="settings-nav-item" data-tab="mijia" type="button">米家智能家居</button>
         <button class="settings-nav-item" data-tab="security" type="button">安全沙箱</button>
         <button class="settings-nav-item" data-tab="advanced" type="button">高级功能</button>
-        <button class="settings-nav-item" data-tab="update" type="button">更新</button>
         <button class="settings-nav-item" data-tab="about" type="button">关于</button>
       </nav>
 
@@ -346,7 +330,7 @@ const createSettingsModal = () => `
                 <option value="jarvis">贾维斯 · 私人助理</option>
               </select>
             </div>
-            <p class="settings-hint">Ella 为默认产品人格；贾维斯为私人助理风格。切换后全界面显示名与回复风格同步更新，与左栏粒子云的「Ella/贾维斯」按钮共用同一设置。</p>
+            <p class="settings-hint">Ella 为默认产品人格；贾维斯为私人助理风格。切换后全界面显示名与回复风格同步更新。</p>
             <span class="settings-feedback" id="settings-persona-feedback"></span>
           </div>
           <div class="settings-section">
@@ -518,23 +502,6 @@ const createSettingsModal = () => `
               </div>
             </div>
             <span class="settings-feedback" id="settings-thinking-feedback"></span>
-          </div>
-          <div class="settings-section">
-            <div class="settings-section-label">上下文注入数量</div>
-            <p class="settings-hint">聊天记录与工具调用分开控制。聊天消息范围 1–40 条；工具调用可设为 0，且最多为聊天消息数减 1。普通对话和 Tick 均在下一轮使用这组设置。</p>
-            <div class="settings-context-values" aria-live="polite">
-              <span class="settings-context-value settings-context-value-chat"><i></i>聊天消息 <strong id="settings-chat-context-limit-val">20 条</strong></span>
-              <span class="settings-context-value settings-context-value-tool"><i></i>工具调用 <strong id="settings-tool-context-limit-val">5 条</strong></span>
-            </div>
-            <div class="settings-context-range" id="settings-context-range">
-              <span class="settings-context-progress settings-context-progress-chat"></span>
-              <span class="settings-context-progress settings-context-progress-tool"></span>
-              <input type="range" id="settings-chat-context-limit" min="1" max="40" step="1" value="20" aria-label="聊天消息注入条数">
-              <input type="range" id="settings-tool-context-limit" min="0" max="40" step="1" value="5" aria-label="工具调用注入条数">
-            </div>
-            <div class="settings-row-action">
-              <span class="settings-feedback" id="settings-context-window-feedback"></span>
-            </div>
           </div>
         </div>
 
@@ -1292,51 +1259,12 @@ const createSettingsModal = () => `
         </div>
 
         <!-- ── 更新 tab ── -->
-        <div class="settings-tab" data-tab="update">
-          <div class="settings-section">
-            <div class="settings-section-label">版本信息</div>
-            <div class="settings-config-row">
-              <span class="settings-config-type">当前版本</span>
-              <span class="settings-config-info" id="settings-current-version">—</span>
-            </div>
-            <div class="settings-config-row">
-              <span class="settings-config-type">状态</span>
-              <span class="settings-config-info" id="settings-update-status">未检查</span>
-            </div>
-            <div class="settings-row-action" style="margin-top:12px;gap:8px;flex-wrap:wrap;">
-              <button class="settings-save-btn" id="settings-check-update-btn" type="button" style="width:auto;padding:0 14px;">检查更新</button>
-              <button class="settings-save-btn hidden" id="settings-download-update-btn" type="button" style="width:auto;padding:0 14px;">前往下载</button>
-              <button class="settings-save-btn hidden" id="settings-ignore-update-btn" type="button" style="width:auto;padding:0 14px;background:transparent;border:1px solid var(--line);color:var(--ink2);">忽略此版本</button>
-              <span class="settings-feedback" id="settings-update-feedback"></span>
-            </div>
-            <p class="settings-hint">更新源：GitHub Releases（非强制更新，通过版本号比对；发现新版本后由你自行选择是否下载安装）。</p>
-          </div>
-          <div class="settings-section">
-            <div class="settings-section-label">通知偏好</div>
-            <div class="settings-row">
-              <label class="settings-label" for="settings-suppress-updates">不再提醒更新</label>
-              <label class="settings-toggle">
-                <input type="checkbox" id="settings-suppress-updates">
-                <span class="settings-toggle-track"></span>
-              </label>
-            </div>
-            <p class="settings-hint">开启后发现新版本时不会弹出提示卡片，仍可在此处手动检查。</p>
-          </div>
-          <div class="settings-section" id="settings-ignored-section" style="display:none;">
-            <div class="settings-section-label">已忽略的版本</div>
-            <div class="settings-row">
-              <span class="settings-config-info" id="settings-ignored-version-val">—</span>
-              <button class="settings-save-btn" id="settings-clear-ignored-btn" type="button" style="width:auto;padding:0 12px;margin-left:auto;">清除忽略</button>
-            </div>
-          </div>
-        </div>
-
         <!-- ── 关于 tab ── -->
         <div class="settings-tab" data-tab="about">
           <div class="settings-section">
             <div class="settings-section-label">关于 Ella</div>
             <div style="display:flex;align-items:center;gap:14px;margin:8px 0 14px;">
-              <div style="width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff;background:linear-gradient(135deg,#7c5cff,#b197fc);box-shadow:0 4px 14px rgba(124,92,255,.28);">E</div>
+              <img class="about-icon" src="/src/ui/brain-ui/assets/ella-icon.png" alt="Ella 应用图标">
               <div>
                 <div style="font-size:20px;font-weight:700;letter-spacing:.4px;">Ella</div>
                 <div class="settings-hint" style="margin:2px 0 0;">通用型智能桌面 AI Agent</div>
@@ -1344,8 +1272,15 @@ const createSettingsModal = () => `
             </div>
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">正式版本</span>
-              <span class="settings-config-info">1.0.00</span>
+              <span class="settings-config-info about-version-row">
+                <span class="about-version-num" id="settings-current-version">1.0.00</span>
+                <button class="about-update-pill" id="settings-check-update-btn" type="button">检查更新</button>
+                <button class="about-update-pill primary hidden" id="settings-download-update-btn" type="button">前往下载</button>
+                <button class="about-update-pill hidden" id="settings-ignore-update-btn" type="button">忽略</button>
+                <span class="about-update-status" id="settings-update-status">未检查</span>
+              </span>
             </div>
+            <span class="settings-feedback" id="settings-update-feedback"></span>
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">开发者</span>
               <span class="settings-config-info">small-star-wei</span>
@@ -1362,15 +1297,36 @@ const createSettingsModal = () => `
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">理念</span>
               <span class="settings-config-info">Intelligence · Reliability · Autonomy · Privacy</span>
             </div>
+          </div>
+          <div class="settings-section">
+            <div class="settings-section-label">参考开源项目</div>
+            <p class="settings-hint">Ella 的架构与能力实现参考了以下开源项目，特此致谢：</p>
             <div class="settings-config-row">
-              <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">发行形态</span>
-              <span class="settings-config-info">开源版 · 不内置任何 API Key</span>
+              <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">白龙马</span>
+              <span class="settings-config-info"><a class="about-ref-link" href="https://github.com/jiabo11/BaiLongma" target="_blank" rel="noopener noreferrer">github.com/jiabo11/BaiLongma ↗</a></span>
+            </div>
+            <div class="settings-config-row">
+              <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">OpenSkydive</span>
+              <span class="settings-config-info"><a class="about-ref-link" href="https://github.com/Mars-CRM-Agent/OpenSkydive" target="_blank" rel="noopener noreferrer">github.com/Mars-CRM-Agent/OpenSkydive ↗</a></span>
             </div>
           </div>
           <div class="settings-section">
-            <div class="settings-section-label">开源与隐私</div>
-            <p class="settings-hint">本版本为开源交付版，不预置任何第三方服务的 API Key 或凭证。模型、语音与工具服务均由用户自行配置，密钥仅保存在本机，不随安装包分发，也不会上传至第三方。</p>
-            <p class="settings-hint" style="margin-top:10px;">© 2026 点星科技 · small-star-wei</p>
+            <div class="settings-section-label">更新偏好</div>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-suppress-updates">不再提醒更新</label>
+              <label class="settings-toggle">
+                <input type="checkbox" id="settings-suppress-updates">
+                <span class="settings-toggle-track"></span>
+              </label>
+            </div>
+            <p class="settings-hint">通过 GitHub Releases 版本号比对检查更新（非强制），发现新版本时由你自行决定是否下载安装。</p>
+            <div class="settings-row" id="settings-ignored-section" style="display:none;">
+              <span class="settings-config-info" id="settings-ignored-version-val">—</span>
+              <button class="settings-save-btn" id="settings-clear-ignored-btn" type="button" style="width:auto;padding:0 12px;margin-left:auto;">清除忽略</button>
+            </div>
+          </div>
+          <div class="settings-section">
+            <p class="settings-hint">© 2026 点星科技 · small-star-wei</p>
           </div>
         </div>
 
@@ -1537,25 +1493,56 @@ const createPanelTabs = () => `
 `;
 
 const createEllaRail = () => `
-<nav class="ella-rail" aria-label="窗口工具栏">
-  <div class="ella-rail-plus-wrap">
-    <button class="ella-rail-btn ella-rail-plus" id="ella-rail-plus" type="button" title="新建窗口" aria-haspopup="true" aria-expanded="false">+</button>
-    <div class="ella-rail-menu" id="ella-rail-menu" hidden>
-      <div class="ella-rail-menu-title">打开新窗口</div>
-      <button type="button" data-rail="summary"><span>📋</span>任务摘要</button>
-      <button type="button" data-rail="files"><span>📄</span>文件 · 项目与文件</button>
-      <button type="button" data-rail="side-chat"><span>💬</span>侧边对话</button>
-      <button type="button" data-rail="code-changes"><span>⇄</span>代码变更</button>
-      <button type="button" data-rail="terminal"><span>⌨</span>安全终端</button>
+<div class="ella-rail-dock" id="ella-rail-dock">
+  <div class="ella-rail-hover-zone" id="ella-rail-hover-zone" aria-hidden="true"></div>
+  <nav class="ella-rail" id="ella-rail" aria-label="快捷工具栏">
+    <div class="ella-rail-head">
+      <button class="ella-rail-toggle" id="ella-rail-toggle" type="button" title="展开 / 收起快捷栏">☰</button>
+      <span class="ella-rail-title">Ella 快捷栏</span>
+      <button class="ella-rail-pin" id="ella-rail-pin" type="button" title="固定展开">📌</button>
     </div>
-  </div>
-  <div class="ella-rail-divider"></div>
-  <button class="ella-rail-btn" type="button" data-rail="summary" title="任务摘要">📋</button>
-  <button class="ella-rail-btn" type="button" data-rail="files" title="文件 · 项目与文件">📄</button>
-  <button class="ella-rail-btn" type="button" data-rail="side-chat" title="侧边对话">💬</button>
-  <button class="ella-rail-btn" type="button" data-rail="code-changes" title="代码变更">⇄</button>
-  <button class="ella-rail-btn" type="button" data-rail="terminal" title="安全终端">⌨</button>
-</nav>
+    <div class="ella-rail-body" id="ella-rail-body">
+      <div class="ella-rail-group-label">模型</div>
+      <div class="ella-rail-field">
+        <select id="rail-provider-select" aria-label="模型厂商"></select>
+      </div>
+      <div class="ella-rail-field">
+        <select id="rail-model-select" aria-label="模型"></select>
+      </div>
+      <div class="ella-rail-divider"></div>
+      <div class="ella-rail-field">
+        <div class="ella-rail-field-row"><span>推理强度</span><strong id="rail-thinking-val">中</strong></div>
+        <input type="range" id="rail-thinking-range" min="0" max="3" step="1" value="1" aria-label="推理强度">
+        <div class="ella-rail-ticks"><span>低</span><span>中</span><span>高</span><span>Ultra</span></div>
+      </div>
+      <div class="ella-rail-field">
+        <div class="ella-rail-field-row"><span>模型温度</span><strong id="rail-temperature-val">0.50</strong></div>
+        <input type="range" id="rail-temperature-range" min="0" max="1.5" step="0.05" value="0.5" aria-label="模型温度">
+      </div>
+      <div class="ella-rail-divider"></div>
+      <div class="ella-rail-group-label">
+        <span>窗口</span>
+        <span class="ella-rail-plus-wrap">
+          <button class="ella-rail-btn ella-rail-plus" id="ella-rail-plus" type="button" title="打开新窗口" aria-haspopup="true" aria-expanded="false">+</button>
+          <div class="ella-rail-menu" id="ella-rail-menu" hidden>
+            <div class="ella-rail-menu-title">打开新窗口</div>
+            <button type="button" data-rail="summary"><span>📋</span>任务摘要</button>
+            <button type="button" data-rail="files"><span>📄</span>文件 · 项目与文件</button>
+            <button type="button" data-rail="side-chat"><span>💬</span>独立对话</button>
+            <button type="button" data-rail="terminal"><span>⌨</span>安全终端</button>
+          </div>
+        </span>
+      </div>
+      <div class="ella-rail-shortcuts">
+        <button class="ella-rail-shortcut" type="button" data-rail="summary" title="任务摘要"><span>📋</span><small>摘要</small></button>
+        <button class="ella-rail-shortcut" type="button" data-rail="files" title="文件 · 项目与文件"><span>📄</span><small>文件</small></button>
+        <button class="ella-rail-shortcut" type="button" data-rail="side-chat" title="独立对话"><span>💬</span><small>对话</small></button>
+        <button class="ella-rail-shortcut" type="button" data-rail="terminal" title="安全终端"><span>⌨</span><small>终端</small></button>
+      </div>
+      <div class="ella-rail-note" id="rail-feedback"></div>
+    </div>
+  </nav>
+</div>
 `;
 
 export function createBrainUiMarkup() {

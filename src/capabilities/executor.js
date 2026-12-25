@@ -50,7 +50,6 @@ import { getWindowsMusicStatus, controlWindowsMusic } from './tools/windows-musi
 import { execMijia } from './tools/home.js'
 import { isExplicitAgentBrowserDataDeletionRequest } from '../mcp/browser-data-intent.js'
 import { execComputerControl } from '../fusion/computer-executor.js'
-import { execParticleControl } from '../fusion/particle-tools.js'
 import { runWorkReview } from '../review/reviewer.js'
 import { CAPABILITY_DEMO_INTRO, runCapabilityDemo } from '../capability-demo.js'
 import { deliverMessage } from '../runtime/delivery.js'
@@ -382,8 +381,6 @@ async function executeToolUnchecked(name, args, context = {}) {
         return execFocusBanner(args)
       case 'jarvis_chat':
         return execJarvisChat(args)
-      case 'particle_present':
-        return execParticlePresent(args)
       case 'send_file':
         return execSendFile(args)
       case 'open_in_folder':
@@ -444,8 +441,6 @@ async function executeToolUnchecked(name, args, context = {}) {
       // 融合版：内置键鼠控制电脑 MCP（决策5+审理意见）
       case 'computer_control':
         return execComputerControl(args, context)
-      case 'particle_control':
-        return execParticleControl(args)
       default:
         if (isInstalledTool(name)) {
           const previewed = streamToolFileWriteExecutionPreview(name, args)
@@ -1104,152 +1099,21 @@ async function execReviewWork({ goal, claim, artifacts = [] }, context = {}) {
   })
 }
 
-// 唤起/关闭「外部粒子云对话窗口」。上方粒子云（含预设/面板），下方对话区+输入框，
-// 与主窗口共享同一上下文。打开方式同终端流窗口：后端 emit 全局 bridge → 主进程建独立窗口。
-function execJarvisChat({ action = 'open', focus = true, shape = '', text = '', phrase = '', color = '', value, width, height, x, y } = {}) {
+// 唤起/关闭「独立普通对话窗口」：与主窗口共享同一上下文与草稿，不含粒子云。
+function execJarvisChat({ action = 'open', focus = true } = {}) {
   const bridge = global.jarvisChatBridge
-  if (!bridge) {
-    return toolJson({ ok: false, error: '桌面功能不可用（非 Electron 环境）' })
-  }
+  if (!bridge) return toolJson({ ok: false, error: '桌面功能不可用（非 Electron 环境）' })
   const normalized = String(action || 'open').trim().toLowerCase()
-  const ALLOWED = ['open', 'close', 'shape', 'reset', 'scale', 'bounds', 'color']
-  if (!ALLOWED.includes(normalized)) {
-    return toolJson({ ok: false, error: 'action 必须是 open / close / shape / reset / scale / bounds / color' })
+  if (!['open', 'close'].includes(normalized)) {
+    return toolJson({ ok: false, error: 'action 必须是 open / close' })
   }
-
-  // 中文口语 → 英文造型 id（与 particle_control 保持一致）
-  const SHAPE_ALIAS = {
-    '球体': 'sphere', '球': 'sphere', '球状': 'sphere', '默认球状': 'sphere', '默认': 'sphere',
-    '星环': 'ring', '环': 'ring', '圆环': 'ring', '螺旋': 'helix',
-    'dna': 'helixDna', '双螺旋': 'helixDna', '环形': 'torus', '甜甜圈': 'torus', '圆锥': 'cone',
-    '爱心': 'heart', '心形': 'heart', '心': 'heart', '星系': 'galaxy', '银河': 'galaxy',
-    '立方': 'cube', '方块': 'cube', '火箭': 'rocket', '文字': 'text', '时钟': 'clock', '音乐': 'music',
-  }
-  const VALID_SHAPES = ['sphere', 'ring', 'helix', 'torus', 'cone', 'heart', 'helixDna', 'galaxy', 'cube', 'rocket', 'text', 'clock', 'music']
-
-  if (normalized === 'open' || normalized === 'close') {
-    bridge.emit(normalized, { focus: focus !== false })
-    const hint = normalized === 'open' ? '粒子云对话窗口已打开' : '粒子云对话窗口已关闭'
-    // 操作回执用 2 秒瞬时提示展示，不常驻聊天记录。
-    try { emitEvent('transient_hint', { text: hint, tone: 'info' }) } catch (_) {}
-    return toolJson({
-      ok: true, action: normalized, message: hint,
-      guidance: '窗口操作已由界面瞬时提示反馈。只需一句话极简确认即可，不要复述窗口结构、造型列表或用法说明。',
-    })
-  }
-
-  if (normalized === 'shape') {
-    const key = String(shape || '').trim()
-    const id = SHAPE_ALIAS[key] || key
-    const finalShape = VALID_SHAPES.includes(id) ? id : 'sphere'
-    const shownText = String(text || phrase || '')
-    bridge.emit('control', { action: 'shape', value: finalShape, text: shownText, phrase: String(phrase || '') })
-    return toolJson({ ok: true, action: 'shape', shape: finalShape, text: shownText || undefined,
-      message: (finalShape === 'text' && shownText) ? `粒子云窗口已显示文字「${shownText}」` : `粒子云窗口造型已切换为 ${finalShape}` })
-  }
-  if (normalized === 'reset') {
-    bridge.emit('control', { action: 'reset' })
-    return toolJson({ ok: true, action: 'reset', message: '粒子云窗口已恢复默认造型' })
-  }
-  if (normalized === 'color') {
-    // 颜色也容忍 AI 塞进 shape/text/color 任一字段
-    const target = String(color || shape || text || '').trim()
-    bridge.emit('control', { action: 'color', value: target })
-    return toolJson({ ok: true, action: 'color', color: target || 'default',
-      message: target ? `粒子云窗口颜色已设为 ${target}` : '粒子云窗口已恢复默认配色' })
-  }
-  if (normalized === 'scale') {
-    const n = Number(value)
-    const scale = isFinite(n) ? Math.min(1.8, Math.max(0.5, n)) : 1
-    bridge.emit('control', { action: 'scale', value: scale })
-    return toolJson({ ok: true, action: 'scale', value: scale, message: `粒子云缩放已设为 ${scale}` })
-  }
-  if (normalized === 'bounds') {
-    const payload = {}
-    const raw = { width, height, x, y }
-    for (const k of ['width', 'height', 'x', 'y']) {
-      if (Number.isFinite(Number(raw[k]))) payload[k] = Number(raw[k])
-    }
-    const res = typeof global.setJarvisChatBounds === 'function'
-      ? global.setJarvisChatBounds(payload)
-      : (bridge.emit('bounds', payload), { ok: true })
-    return toolJson({ ok: true, action: 'bounds', ...res, message: '粒子云窗口尺寸/位置已调整' })
-  }
-  return toolJson({ ok: false, error: '不支持的 action' })
-}
-
-// 独立纯粒子云全屏展示窗（无聊天、无控制条）：主进程 global.particleStageBridge
-// 后端 emit → 主进程建独立窗口；与 jarvis_chat 共用造型别名，但这里控制的是纯展示舞台。
-function execParticlePresent({ action = 'open', value = '', text = '', phrase = '', color = '', focus = true } = {}) {
-  const bridge = global.particleStageBridge
-  if (!bridge) {
-    return toolJson({ ok: false, error: '桌面功能不可用（非 Electron 环境）' })
-  }
-  const normalized = String(action || 'open').trim().toLowerCase()
-  const ALLOWED = ['open', 'close', 'shape', 'reset', 'color', 'state', 'scale', 'fullscreen']
-  if (!ALLOWED.includes(normalized)) {
-    return toolJson({ ok: false, error: 'action 必须是 open / close / shape / reset / color / state / scale / fullscreen' })
-  }
-
-  // 中文口语 → 英文造型 id（与 execJarvisChat / particle_control 保持一致）
-  const SHAPE_ALIAS = {
-    '球体': 'sphere', '球': 'sphere', '球状': 'sphere', '默认球状': 'sphere', '默认': 'sphere',
-    '星环': 'ring', '环': 'ring', '圆环': 'ring', '螺旋': 'helix',
-    'dna': 'helixDna', '双螺旋': 'helixDna', '环形': 'torus', '甜甜圈': 'torus', '圆锥': 'cone',
-    '爱心': 'heart', '心形': 'heart', '心': 'heart', '星系': 'galaxy', '银河': 'galaxy',
-    '立方': 'cube', '方块': 'cube', '火箭': 'rocket', '文字': 'text', '时钟': 'clock', '音乐': 'music',
-  }
-  const VALID_SHAPES = ['sphere', 'ring', 'helix', 'torus', 'cone', 'heart', 'helixDna', 'galaxy', 'cube', 'rocket', 'text', 'clock', 'music']
-
-  if (normalized === 'open' || normalized === 'close') {
-    bridge.emit(normalized, { focus: focus !== false, fullscreen: true })
-    const hint = normalized === 'open' ? '粒子云展示窗口已打开' : '粒子云展示窗口已关闭'
-    // 操作回执用 2 秒瞬时提示展示，不常驻聊天记录。
-    try { emitEvent('transient_hint', { text: hint, tone: 'info' }) } catch (_) {}
-    return toolJson({
-      ok: true, action: normalized, message: hint,
-      guidance: '窗口操作已由界面瞬时提示反馈。只需一句话极简确认即可，不要复述造型列表或用法说明。',
-    })
-  }
-
-  if (normalized === 'shape') {
-    const key = String(value || '').trim()
-    const id = SHAPE_ALIAS[key] || key
-    const finalShape = VALID_SHAPES.includes(id) ? id : 'sphere'
-    const shownText = String(text || phrase || '')
-    bridge.emit('control', { action: 'shape', value: finalShape, text: shownText, phrase: String(phrase || '') })
-    return toolJson({ ok: true, action: 'shape', shape: finalShape, text: shownText || undefined,
-      message: (finalShape === 'text' && shownText) ? `展示窗口已显示文字「${shownText}」` : `展示窗口造型已切换为 ${finalShape}` })
-  }
-  if (normalized === 'reset') {
-    bridge.emit('control', { action: 'reset' })
-    return toolJson({ ok: true, action: 'reset', message: '展示窗口已恢复默认造型' })
-  }
-  if (normalized === 'color') {
-    const target = String(color || value || text || '').trim()
-    bridge.emit('control', { action: 'color', value: target })
-    return toolJson({ ok: true, action: 'color', color: target || 'default',
-      message: target ? `展示窗口颜色已设为 ${target}` : '展示窗口已恢复默认配色' })
-  }
-  if (normalized === 'state') {
-    const ALLOWED_STATES = ['thinking', 'speaking', 'idle', 'listening']
-    const state = String(value || '').trim().toLowerCase()
-    const finalState = ALLOWED_STATES.includes(state) ? state : 'idle'
-    bridge.emit('control', { action: 'state', value: finalState })
-    return toolJson({ ok: true, action: 'state', state: finalState, message: `展示窗口状态已切换为 ${finalState}` })
-  }
-  if (normalized === 'scale') {
-    const n = Number(value)
-    const scale = isFinite(n) ? Math.min(1.8, Math.max(0.5, n)) : 1
-    bridge.emit('control', { action: 'scale', value: scale })
-    return toolJson({ ok: true, action: 'scale', value: scale, message: `展示窗口缩放已设为 ${scale}` })
-  }
-  if (normalized === 'fullscreen') {
-    const on = /^(1|true|yes|on)$/i.test(String(value).trim())
-    bridge.emit('fullscreen', { value: on })
-    return toolJson({ ok: true, action: 'fullscreen', value: on, message: on ? '已进入全屏展示' : '已退出全屏展示' })
-  }
-  return toolJson({ ok: false, error: '不支持的 action' })
+  bridge.emit(normalized, { focus: focus !== false })
+  const hint = normalized === 'open' ? '独立对话窗口已打开' : '独立对话窗口已关闭'
+  try { emitEvent('transient_hint', { text: hint, tone: 'info' }) } catch (_) {}
+  return toolJson({
+    ok: true, action: normalized, message: hint,
+    guidance: '窗口操作已由界面瞬时提示反馈。只需一句话极简确认即可，不要复述窗口结构或用法说明。',
+  })
 }
 
 // 把 sandbox 内已落盘的文件复制到媒体目录，生成可在聊天区点击的 /media/chat/... 卡片。

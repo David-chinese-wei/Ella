@@ -1,7 +1,6 @@
 ﻿import "./liquid-glass.js";
 import { initLiquidSegments } from "./lg-segment.js";
 import { renderBrainUiApp } from "./app-shell.js";
-import { initJarvisOrbBridge } from "./jarvis-orb-bridge.js";
 import { initWorkspaceUI } from "./workspace-ui.js";
 import { initLocalTtsSettings } from "./local-tts-settings.js";
 import { API, getUiClientId, isUiClientTarget } from "./api-client.js";
@@ -414,6 +413,8 @@ function refreshThemeColors() {
 function applyTheme(theme) {
   document.body.dataset.theme = theme;
   try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  // 通知同页浮层与其他窗口（同后端 origin 的 storage 事件也同步）跟随主题。
+  try { window.dispatchEvent(new CustomEvent("ella:theme-change", { detail: { theme } })); } catch {}
   if (hasWindowsTitleBarOverlay) {
     window.ella?.setTitleBarTheme?.(theme).catch(() => {});
   }
@@ -1481,24 +1482,10 @@ function setL3State(label = t("runtime.l3Standby"), state = "idle") {
   l3StateEl.dataset.state = state;
 }
 
-// 【独立粒子云窗口·回话形态】把 Ella 的语音状态广播给独立粒子云窗口。
-// 与主窗口左栏 iframe 不同，独立窗口是另一个渲染进程，拿不到 jarvisChatBridge，
-// 故沿用音乐/节拍同款 localStorage + storage 事件跨窗口通道（键名 ella_orb_voice_state）。
-// 粒子云收到 thinking/speaking → uMob=1 收拢成莫比乌斯带；idle 释放回常驻云。
-const ORB_VOICE_STATE_KEY = "ella_orb_voice_state";
-function setOrbVoiceState(state) {
-  try { localStorage.setItem(ORB_VOICE_STATE_KEY, String(state)); } catch (_) {}
-}
-
 function setVoiceThinking(active) {
   const thinking = Boolean(active);
   document.body.classList.toggle("model-thinking", thinking);
   window.ellaVoice?.setThinking?.(thinking);
-  // 思考态 → 莫比乌斯带。
-  // 取消思考时：若 TTS 仍在播放（response 到达时尾句常未说完），保持 speaking 不落 idle，
-  // 避免说话中途莫比乌斯带散开；真正说完由 TTS finish() 写 idle。
-  if (thinking) setOrbVoiceState("thinking");
-  else if (!(ttsAudioEl && !ttsAudioEl.ended)) setOrbVoiceState("idle");
 }
 
 function revealCognitionStream() {
@@ -2548,8 +2535,8 @@ function handle({ type, data = {}, ts = null }) {
         const messageId = data.conversation_id || data.conversationId || "";
         clientRequestPerformance.textReceived(data);
         // 若本轮正文已流式进了实时气泡：用权威全文定稿同一个气泡，避免新建重复气泡
-        // 「粒子云窗口已打开」等纯 UI 操作回执：作为临时气泡 2 秒淡出，不常驻聊天记录
-        const isTransientReceipt = /粒子云(对话)?窗口已(打开|显示|关闭)|独立的粒子云对话窗口/.test(content || "");
+        // 「独立对话窗口已打开」等纯 UI 操作回执：作为临时气泡 2 秒淡出，不常驻聊天记录
+        const isTransientReceipt = /独立对话窗口已(打开|显示|关闭)/.test(content || "");
         if (chat.hasLiveJarvisMsg()) {
           chat.finalizeLiveJarvisMsg(content, { messageId, performance: data });
           if (isTransientReceipt) {
@@ -2650,20 +2637,6 @@ function handle({ type, data = {}, ts = null }) {
       break;
     case "aivideo_mode":
       window.dispatchEvent(new CustomEvent("ella:aivideo", { detail: data }));
-      break;
-    case "jarvis_particle":
-      // 融合版：AI 粒子云造型指令 → jarvis-orb 桥接 → iframe（贾维斯粒子云）
-      // text/phrase 一并透传，文字造型才能显示 AI 指定的文案（否则只会显示默认 JARVIS）。
-      window.dispatchEvent(new CustomEvent("ella:particle", {
-        detail: {
-          preset: data && data.action === "reset" ? "" : (data && data.shape) || "",
-          name: data && data.shape || "",
-          text: data && data.text || "",
-          phrase: data && data.phrase || "",
-          color: data && data.color || "",
-          action: data && data.action || ""
-        }
-      }));
       break;
     case "hotspot_mode":
       setHotspotMode(!!data.active || data.action === "show" || data.action === "open", { source: "agent_event" });
@@ -3023,7 +2996,6 @@ async function startTTSAudio(audioEl, revokeUrl, opts = {}) {
       if (ttsAudioEl === audioEl) {
         if (ttsStreamReader) { try { ttsStreamReader.cancel(); } catch {} ttsStreamReader = null; }
         ttsAudioEl = null;
-        setOrbVoiceState("idle");   // 说话结束 → 粒子云释放回常驻云
         if (manageMic) {
           ttsCurrentText = "";
           window.ellaVoice?.resumeAfterMedia();
@@ -3054,7 +3026,6 @@ async function startTTSAudio(audioEl, revokeUrl, opts = {}) {
       started = true;
       if (startTimer) { clearTimeout(startTimer); startTimer = null; }
       playbackWatchdog.start();
-      setOrbVoiceState("speaking");   // 说话态 → 粒子云收拢成莫比乌斯带
       onStart?.();
     };
     audioEl.onended = () => finish(true, "ended");
@@ -3695,7 +3666,7 @@ requestAnimationFrame(() => {
 initWechatPopup();
 initFeishuPopup();
 
-// 外部粒子云对话窗口：点击左栏 ◉ 按钮唤起（与命令处理窗口同款外部调用）
+// 独立普通对话窗口：点击左栏对话按钮唤起（与主窗口共享上下文）
 document.getElementById('orb-chat-btn')?.addEventListener('click', () => {
   if (window.ella?.openJarvisChat) window.ella.openJarvisChat()
   else fetch('/jarvis-chat').then(() => window.open('/jarvis-chat', 'ella-jarvis-chat', 'width=560,height=820')).catch(() => {})
@@ -3750,7 +3721,7 @@ try { initL2Editor(); } catch (e) { console.warn('[L2Editor] init failed:', e); 
 initAIVideoMode();
 
 
-// ── 融合版：左栏贾维斯粒子云桥接 ──
+// ── 人格 / 心跳跨模块事件同步 ──
 // 人格切换后由桥接派发该事件，统一更新显示名/品牌/消息标签。
 window.addEventListener('ella:agent-name', (e) => {
   try { setAgentName(e?.detail?.name) } catch (_) {}
@@ -3760,17 +3731,57 @@ window.addEventListener('ella:agent-name', (e) => {
 window.addEventListener('ella:heartbeat-config', (e) => {
   try { applyHeartbeatConfig(e?.detail || {}) } catch (_) {}
 });
-initJarvisOrbBridge();
 initWorkspaceUI();
 initLocalTtsSettings();
 
-// ── 右侧窗口工具栏：加号菜单 + 各独立窗口快捷入口 ──
+// ── 右侧快捷栏：默认折叠，鼠标靠近或点击展开；集成模型/推理强度/温度与窗口入口 ──
 function initEllaRail() {
+  const dock = document.getElementById('ella-rail-dock')
+  const rail = document.getElementById('ella-rail')
+  const toggle = document.getElementById('ella-rail-toggle')
+  const pin = document.getElementById('ella-rail-pin')
   const plus = document.getElementById('ella-rail-plus')
   const menu = document.getElementById('ella-rail-menu')
-  if (!plus || !menu) return
-  const closeMenu = () => { menu.hidden = true; plus.setAttribute('aria-expanded', 'false') }
-  plus.addEventListener('click', (e) => {
+  if (!dock || !rail || !toggle) return
+
+  let pinned = false
+  let hoverTimer = null
+  const feedback = document.getElementById('rail-feedback')
+  const setFeedback = (msg) => { if (feedback) feedback.textContent = msg || '' }
+  const setExpanded = (expanded) => {
+    rail.classList.toggle('expanded', expanded)
+    toggle.textContent = expanded ? '✕' : '☰'
+    if (!expanded) closeMenu()
+    else void refreshRailParams()
+  }
+  const closeMenu = () => {
+    if (!menu) return
+    menu.hidden = true
+    plus?.setAttribute('aria-expanded', 'false')
+  }
+  dock.addEventListener('mouseenter', () => {
+    clearTimeout(hoverTimer)
+    setExpanded(true)
+  })
+  dock.addEventListener('mouseleave', () => {
+    clearTimeout(hoverTimer)
+    if (pinned) return
+    hoverTimer = setTimeout(() => setExpanded(false), 350)
+  })
+  toggle.addEventListener('click', (e) => {
+    e.stopPropagation()
+    pinned = false
+    pin && pin.classList.remove('active')
+    setExpanded(!rail.classList.contains('expanded'))
+  })
+  pin?.addEventListener('click', (e) => {
+    e.stopPropagation()
+    pinned = !pinned
+    pin.classList.toggle('active', pinned)
+    if (pinned) setExpanded(true)
+    setFeedback(pinned ? '已固定展开' : '已取消固定，移开自动收起')
+  })
+  plus?.addEventListener('click', (e) => {
     e.stopPropagation()
     const next = menu.hidden
     menu.hidden = !next
@@ -3780,18 +3791,19 @@ function initEllaRail() {
     if (!menu.hidden && !e.target.closest('.ella-rail-plus-wrap')) closeMenu()
   })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) closeMenu() })
+
   const openKind = (kind) => {
+    const mapped = kind === 'code-changes' ? 'files' : kind
     if (window.ella?.openRail) {
-      window.ella.openRail({ kind })
+      window.ella.openRail({ kind: mapped, ...(kind === 'code-changes' ? { tab: 'code-changes' } : {}) })
       return
     }
     const fallback = {
       summary: '/file-viewer?tab=summary',
       files: '/file-viewer?tab=files',
       'side-chat': '/jarvis-chat',
-      'code-changes': '/code-changes',
       terminal: '/terminal-stream',
-    }[kind]
+    }[mapped]
     if (fallback) window.open(fallback, '_blank', 'noopener')
   }
   document.querySelectorAll('.ella-rail [data-rail], #ella-rail-menu [data-rail]').forEach(btn => {
@@ -3800,6 +3812,125 @@ function initEllaRail() {
       closeMenu()
       openKind(btn.dataset.rail)
     })
+  })
+
+  // ── 模型 / 推理强度 / 温度：与设置页共享同一套后端接口 ──
+  const providerSel = document.getElementById('rail-provider-select')
+  const modelSel = document.getElementById('rail-model-select')
+  const thinkingRange = document.getElementById('rail-thinking-range')
+  const thinkingVal = document.getElementById('rail-thinking-val')
+  const tempRange = document.getElementById('rail-temperature-range')
+  const tempVal = document.getElementById('rail-temperature-val')
+  const THINKING_NAMES = ['低', '中', '高', 'Ultra']
+  const THINKING_LEVELS = ['low', 'medium', 'high', 'ultra']
+  let railSettings = null
+  let suppressModelChange = false
+
+  const renderModelOptions = (providerId, preferredModel) => {
+    if (!modelSel || !railSettings) return
+    const info = railSettings.providers?.[providerId]
+    const list = Array.isArray(info?.models) && info.models.length
+      ? info.models
+      : (info?.defaultModel ? [{ id: info.defaultModel, label: info.defaultModel }] : [])
+    const current = String(preferredModel || info?.model || info?.defaultModel || '')
+    suppressModelChange = true
+    modelSel.innerHTML = list.map(m => {
+      const id = typeof m === 'string' ? m : (m?.id || '')
+      const label = typeof m === 'string' ? m : (m?.label || m?.id || '')
+      return `<option value="${id.replace(/"/g, '&quot;')}">${label.replace(/</g, '&lt;')}</option>`
+    }).join('')
+    if (current && list.some(m => (typeof m === 'string' ? m : m?.id) === current)) modelSel.value = current
+    suppressModelChange = false
+  }
+
+  async function refreshRailParams() {
+    try {
+      const r = await fetch('/settings', { cache: 'no-store' })
+      const data = await r.json()
+      if (!r.ok) return
+      railSettings = data
+      const llm = data.llm || {}
+      const providers = data.providers || {}
+      const activeProvider = String(llm.provider || 'auto').toLowerCase()
+      if (providerSel) {
+        const entries = Object.entries(providers).filter(([id, p]) => p && id !== 'auto')
+        entries.sort((a, b) => Number(!!b[1].configured) - Number(!!a[1].configured))
+        suppressModelChange = true
+        providerSel.innerHTML = entries.map(([id, p]) =>
+          `<option value="${id.replace(/"/g, '&quot;')}">${(p.label || id).replace(/</g, '&lt;')}${p.configured ? '' : '（未配置）'}</option>`
+        ).join('')
+        providerSel.value = entries.some(([id]) => id === activeProvider) ? activeProvider : (entries[0]?.[0] || '')
+        suppressModelChange = false
+      }
+      renderModelOptions(providerSel?.value, llm.model)
+      const levelIdx = Math.max(0, THINKING_LEVELS.indexOf(llm.thinkingLevel || 'medium'))
+      if (thinkingRange) thinkingRange.value = String(levelIdx)
+      if (thinkingVal) thinkingVal.textContent = THINKING_NAMES[levelIdx]
+      if (tempRange && Number.isFinite(Number(llm.temperature))) {
+        tempRange.value = String(Number(llm.temperature))
+        if (tempVal) tempVal.textContent = Number(llm.temperature).toFixed(2)
+      }
+    } catch (e) {
+      setFeedback('参数读取失败，请稍后重试')
+    }
+  }
+
+  providerSel?.addEventListener('change', async () => {
+    if (suppressModelChange || !railSettings) return
+    const id = providerSel.value
+    const p = railSettings.providers?.[id]
+    renderModelOptions(id, p?.model)
+    if (!p?.configured) {
+      setFeedback(`请先在「设置 → LLM 模型」为 ${p?.label || id} 填写 API Key`)
+      return
+    }
+    try {
+      const r = await fetch('/settings/model', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: id, model: p.model, apiKey: p.apiKey, apiFormat: p.apiFormat }),
+      })
+      const d = await r.json()
+      setFeedback(r.ok && d.ok !== false ? `已切换到 ${p.label || id}` : (d.error || '切换失败'))
+    } catch (e) { setFeedback('切换失败') }
+  })
+  modelSel?.addEventListener('change', async () => {
+    if (suppressModelChange || !railSettings) return
+    try {
+      const r = await fetch('/settings/model', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: modelSel.value }),
+      })
+      const d = await r.json()
+      setFeedback(r.ok && d.ok !== false ? `已切换到 ${modelSel.value}` : (d.error || '切换失败'))
+    } catch (e) { setFeedback('切换失败') }
+  })
+  thinkingRange?.addEventListener('input', () => {
+    const idx = Number(thinkingRange.value) || 0
+    if (thinkingVal) thinkingVal.textContent = THINKING_NAMES[idx]
+  })
+  thinkingRange?.addEventListener('change', async () => {
+    try {
+      const level = THINKING_LEVELS[Number(thinkingRange.value) || 0]
+      const r = await fetch('/settings/thinking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ thinkingLevel: level }),
+      })
+      const d = await r.json()
+      setFeedback(r.ok && d.ok !== false ? `推理强度：${THINKING_NAMES[Number(thinkingRange.value) || 0]}` : (d.error || '保存失败'))
+    } catch (e) { setFeedback('保存失败') }
+  })
+  tempRange?.addEventListener('input', () => {
+    if (tempVal) tempVal.textContent = Number(tempRange.value).toFixed(2)
+  })
+  tempRange?.addEventListener('change', async () => {
+    try {
+      const r = await fetch('/settings/temperature', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ temperature: Number(tempRange.value) }),
+      })
+      const d = await r.json()
+      setFeedback(r.ok && d.ok !== false ? `模型温度：${Number(tempRange.value).toFixed(2)}` : (d.error || '保存失败'))
+    } catch (e) { setFeedback('保存失败') }
   })
 }
 initEllaRail();

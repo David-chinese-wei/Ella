@@ -137,6 +137,34 @@ export async function handleOpenLocalFileRoutes(req, res, url) {
     return true
   }
 
+  // POST /file-viewer/new-file —— 文件面板「+ → 新建文件」：在当前工作空间内创建空文件并打开
+  if (req.method === 'POST' && url.pathname === '/file-viewer/new-file') {
+    const body = await readJsonBody(req)
+    const rawName = String(body?.name || '').trim()
+    if (!rawName || /[\\/]/.test(rawName) || rawName === '.' || rawName === '..') {
+      jsonResponse(res, 400, { ok: false, error: '请输入不含路径分隔符的文件名' })
+      return true
+    }
+    const root = resolveViewerDirectory('')
+    if (root.error) { jsonResponse(res, root.status, { ok: false, error: root.error }); return true }
+    const target = path.resolve(root.dir, rawName)
+    if (!isPathInside(root.dir, target)) {
+      jsonResponse(res, 403, { ok: false, error: '路径超出当前工作空间' })
+      return true
+    }
+    if (fs.existsSync(target)) {
+      jsonResponse(res, 409, { ok: false, error: '同名文件已存在' })
+      return true
+    }
+    try {
+      fs.writeFileSync(target, '', 'utf8')
+      jsonResponse(res, 200, { ok: true, name: rawName, path: target, cwd: root.dir })
+    } catch (err) {
+      jsonResponse(res, 500, { ok: false, error: err?.message || '创建失败' })
+    }
+    return true
+  }
+
   // GET /file-viewer/content?path=... —— 独立文件查看器窗口的受控内容接口
   if (req.method === 'GET' && url.pathname === '/file-viewer/content') {
     res.setHeader('Cache-Control', 'no-store')
