@@ -948,8 +948,107 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       else localStorage.removeItem(`ella.modelName.${providerId}`);
     } catch {}
   }
-  // 展示全部可选模型厂商（含未配置），解决「卡槽里只有 DeepSeek、无法切到 MiniMax」的问题。
+  // ── API Key 管理：每个厂商一行，独立保存，清楚知道如何接入第二个 Key ──
   const ALL_SLOT_ORDER = ["deepseek", "minimax", "mimo", "moonshot", "dashscope", "bigmodel", "openai", "custom"];
+  const apiKeyListEl = document.getElementById("apikey-list");
+  const apiKeyFeedback = document.getElementById("apikey-feedback");
+  const API_KEY_VISIBLE = new Set();
+
+  function renderApiKeyRows() {
+    if (!apiKeyListEl || !cachedProviders) return;
+    const activeId = String(cachedLlm?.provider || "auto").toLowerCase();
+    apiKeyListEl.innerHTML = ALL_SLOT_ORDER
+      .filter(id => cachedProviders[id])
+      .map(id => {
+        const p = cachedProviders[id];
+        const configured = !!p.configured;
+        const isActive = id === activeId;
+        const icon = PROVIDER_ICONS[id] || "🔹";
+        const badge = isActive ? '<span class="apikey-badge active">使用中</span>'
+          : configured ? '<span class="apikey-badge ok">已配置</span>'
+          : '<span class="apikey-badge none">未配置</span>';
+        const model = id === "custom" ? (p.model || "自定义端点") : (p.model || p.defaultModel || "—");
+        const savedKey = p.apiKey || "";
+        const shown = API_KEY_VISIBLE.has(id);
+        return `<div class="apikey-row${configured ? " configured" : ""}${isActive ? " active" : ""}" data-provider="${escapeHtml(id)}">
+          <div class="apikey-icon">${icon}</div>
+          <div class="apikey-meta">
+            <div class="apikey-name">${escapeHtml(p.label || id)}${badge}</div>
+            <div class="apikey-sub">${escapeHtml(model)}</div>
+          </div>
+          <div class="apikey-input-wrap">
+            <input class="apikey-input" type="${shown ? "text" : "password"}" data-key-for="${escapeHtml(id)}"
+                   value="${escapeHtml(savedKey)}" autocomplete="new-password" spellcheck="false"
+                   placeholder="${id === "custom" ? "自定义端点不需 Key 可留空" : "粘贴 " + escapeHtml(p.label || id) + " API Key"}">
+            <button class="apikey-eye" data-eye-for="${escapeHtml(id)}" type="button" title="显示/隐藏 Key">${shown ? "◉" : "◎"}</button>
+          </div>
+          <button class="apikey-save" data-save-for="${escapeHtml(id)}" type="button">保存</button>
+          <button class="apikey-use" data-use-for="${escapeHtml(id)}" type="button" ${configured ? "" : "disabled"}>切换</button>
+        </div>`;
+      }).join("");
+  }
+
+  async function apiKeyAction(act, provider) {
+    const p = cachedProviders?.[provider];
+    if (!p) return;
+    const row = apiKeyListEl?.querySelector(`.apikey-row[data-provider="${provider}"]`);
+    const input = row?.querySelector(".apikey-input");
+    if (act === "eye") {
+      API_KEY_VISIBLE.has(provider) ? API_KEY_VISIBLE.delete(provider) : API_KEY_VISIBLE.add(provider);
+      renderApiKeyRows();
+      return;
+    }
+    if (act === "use") {
+      try {
+        const resp = await fetch(`${API}/settings/model`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider, model: p.model, apiKey: p.apiKey, apiFormat: p.apiFormat }),
+        });
+        const result = await resp.json().catch(() => ({}));
+        showFeedback(apiKeyFeedback, resp.ok && result.ok !== false ? `已切换到 ${p.label || provider}` : (result.error || "切换失败"), !(resp.ok && result.ok !== false));
+        if (resp.ok && result.ok !== false) await loadSettings();
+      } catch (e) { showFeedback(apiKeyFeedback, e?.message || "切换失败", true); }
+      return;
+    }
+    if (act === "save") {
+      const apiKey = String(input?.value || "").trim();
+      if (provider === "custom") {
+        showFeedback(apiKeyFeedback, "自定义端点请在下方「高级 · 切换配置」中填写 Base URL 与模型名", true);
+        document.querySelector(".settings-advanced-details")?.setAttribute("open", "");
+        return;
+      }
+      if (!apiKey) { showFeedback(apiKeyFeedback, `请先粘贴 ${p.label || provider} 的 API Key`, true); input?.focus(); return; }
+      try {
+        const body = { provider, apiKey, model: p.model || p.defaultModel, apiFormat: p.apiFormat || "chat-completions" };
+        const resp = await fetch(`${API}/settings/model`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const result = await resp.json().catch(() => ({}));
+        if (!resp.ok || result.ok === false) throw new Error(result.error || "保存失败");
+        showFeedback(apiKeyFeedback, `已保存 ${p.label || provider} 的 API Key，并设为当前模型`);
+        await loadSettings();
+      } catch (e) { showFeedback(apiKeyFeedback, e?.message || "保存失败", true); }
+    }
+  }
+
+  apiKeyListEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-save-for], button[data-use-for], button[data-eye-for]");
+    if (!btn) return;
+    const act = btn.dataset.saveFor ? "save" : btn.dataset.useFor ? "use" : "eye";
+    const provider = btn.dataset.saveFor || btn.dataset.useFor || btn.dataset.eyeFor;
+    void apiKeyAction(act, provider);
+  });
+  apiKeyListEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches(".apikey-input")) {
+      e.preventDefault();
+      void apiKeyAction("save", e.target.dataset.keyFor);
+    }
+  });
+
+  // 展示全部可选模型厂商（含未配置），解决「卡槽里只有 DeepSeek、无法切到 MiniMax」的问题。
   function renderModelSlots(providers, activeProvider) {
     if (!modelSlotsEl || !providers) return;
     const configured = ALL_SLOT_ORDER
@@ -1050,6 +1149,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         input.addEventListener("click", (ev) => ev.stopPropagation());
       });
     });
+    renderApiKeyRows();
   }
 
   async function refreshProviderModels({ forceRefresh = false } = {}) {
@@ -1280,6 +1380,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       if (agentNameInput) agentNameInput.value = data.agent_name || getAgentName() || defaultAgentName;
       refreshConfigSummary({ llm, minimax });
       renderModelSlots(providers, llm.provider || "auto");
+      renderApiKeyRows();
       populateProviderSelect(providers, llm.provider || "auto");
       if (providerSelect && llm.provider) providerSelect.value = llm.provider;
       applyCustomProviderUI(llm);

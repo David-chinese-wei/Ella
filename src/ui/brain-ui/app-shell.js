@@ -299,14 +299,17 @@ const createSettingsModal = () => `
 
       <!-- 侧栏导航 -->
       <nav class="settings-nav">
-        <button class="settings-nav-item active" data-tab="appearance" type="button">外观</button>
-        <button class="settings-nav-item" data-tab="llm" type="button">LLM 模型</button>
+        <div class="settings-nav-group">模型与连接</div>
+        <button class="settings-nav-item" data-tab="llm" type="button">模型与 API Key</button>
+        <button class="settings-nav-item" data-tab="mcp" type="button">MCP 工具</button>
         <button class="settings-nav-item" data-tab="media" type="button">媒体能力</button>
-        <button class="settings-nav-item" data-tab="social" type="button">社交媒体</button>
+        <div class="settings-nav-group">界面与交互</div>
+        <button class="settings-nav-item active" data-tab="appearance" type="button">外观</button>
         <button class="settings-nav-item" data-tab="voice" type="button">语音对话</button>
         <button class="settings-nav-item" data-tab="computer" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>电脑控制</button>
-        <button class="settings-nav-item" data-tab="mcp" type="button">MCP 工具</button>
         <button class="settings-nav-item" data-tab="mijia" type="button">米家智能家居</button>
+        <div class="settings-nav-group">集成与系统</div>
+        <button class="settings-nav-item" data-tab="social" type="button">社交媒体</button>
         <button class="settings-nav-item" data-tab="security" type="button">安全沙箱</button>
         <button class="settings-nav-item" data-tab="advanced" type="button">高级功能</button>
         <button class="settings-nav-item" data-tab="about" type="button">关于</button>
@@ -396,10 +399,18 @@ const createSettingsModal = () => `
               <span class="settings-config-dot" id="settings-cfg-llm-dot"></span>
             </div>
           </div>
+          <div class="settings-section">
+            <div class="settings-section-label">API Key 管理 <span class="llm-slot-hint">· 每个厂商独立保存，可同时配置多个</span></div>
+            <p class="settings-hint">想接入第二个模型？直接在对应厂商行填入它的 API Key 并点「保存」，无需删除已有 Key。保存后即可在下方模型卡槽或右侧快捷栏一键切换。</p>
+            <div class="apikey-list" id="apikey-list"></div>
+            <span class="settings-feedback" id="apikey-feedback"></span>
+          </div>
           <div class="settings-section" id="llm-model-slots-section" style="display:none;">
-            <div class="settings-section-label">模型卡槽 <span class="llm-slot-hint">· 点击卡片切换模型</span></div>
+            <div class="settings-section-label">模型卡槽 <span class="llm-slot-hint">· 点击卡片切换当前使用模型</span></div>
             <div class="llm-model-slots" id="llm-model-slots"></div>
           </div>
+          <details class="settings-advanced-details">
+            <summary>高级 · API 格式、模型目录与自定义端点</summary>
           <div class="settings-section">
             <div class="settings-section-label">切换配置</div>
             <div class="settings-row">
@@ -464,6 +475,7 @@ const createSettingsModal = () => `
               <span class="settings-feedback" id="settings-llm-feedback"></span>
             </div>
           </div>
+          </details>
           <div class="settings-section">
             <div class="settings-section-label">模型温度</div>
             <p class="settings-hint">控制回复的随机性。0 = 确定性最高，1 = 正常创意，1.5 = 更随机。推荐 0.3–0.7。</p>
@@ -951,27 +963,8 @@ const createSettingsModal = () => `
         <!-- ── MCP Client tab ── -->
         <div class="settings-tab" data-tab="mcp">
           <div class="settings-section">
-            <div class="settings-section-label">浏览器控制模式</div>
-            <div class="settings-row">
-              <label class="settings-label" for="settings-browser-mode-select">控制方式</label>
-              <select class="settings-select" id="settings-browser-mode-select">
-                <option value="auto">自动（推荐 · Ella BrowserSkill）</option>
-                <option value="system">系统默认浏览器</option>
-                <option value="embedded">内置浏览器（Playwright）</option>
-              </select>
-            </div>
-            <p class="settings-hint">决定 Agent 用哪条路径浏览网页：自动用内置 BrowserSkill（CDP 语义桥），系统用本机默认浏览器，内置用 Playwright 独立浏览器。切换后立即生效。</p>
-            <span class="settings-feedback" id="settings-browser-mode-feedback"></span>
-          </div>
-          <div class="settings-section">
-            <div class="settings-section-label">内置工具与能力</div>
-            <p class="settings-hint">以下为随应用内置、开箱即用的能力，无需额外配置 MCP Server，可直接由 Agent 调用。</p>
-            <div id="builtin-capabilities-list" style="font:12px/1.75 'JetBrains Mono',ui-monospace,monospace;color:var(--ink2);white-space:pre-wrap;">加载中…</div>
-          </div>
-          <!-- 可视化 MCP 卡片列表：多实例 + 启用/关闭开关 -->
-          <div class="settings-section">
-            <div class="settings-section-label">MCP Server 管理</div>
-            <p class="settings-hint">添加多个 MCP Server，用开关随时启用/关闭，Agent 会自动加载已启用 Server 的工具并按需调用。下方「高级」里可直接编辑完整 JSON。</p>
+            <div class="settings-section-label">MCP Server 管理 <span class="llm-slot-hint">· 已启用的 Server 会自动接入 Agent</span></div>
+            <p class="settings-hint">添加一个 MCP Server 后点下方「应用配置并连接」即可生效；每个 Server 可单独启用或关闭。命令行 / 环境变量等高级字段可在「高级 · 原始 JSON」中编辑。</p>
             <div id="mcp-cards" class="mcp-cards"><div class="mcp-card-empty">正在加载…</div></div>
             <div class="mcp-add-row">
               <select class="settings-select" id="mcp-template-select">
@@ -985,18 +978,20 @@ const createSettingsModal = () => `
               <button class="settings-row-action" id="mcp-add-btn" type="button">+ 添加</button>
             </div>
           </div>
+
+          <div class="settings-section settings-section-action">
+            <button class="settings-save-btn" id="settings-save-mcp" type="button">应用配置并连接</button>
+            <span class="settings-feedback" id="settings-mcp-feedback"></span>
+          </div>
+
           <div class="settings-section">
-            <div class="settings-section-label">高级 · 本地 MCP Server（stdio）JSON</div>
-            <details id="mcp-json-details">
-              <summary style="cursor:pointer;font-size:12px;color:var(--dim);margin-bottom:8px;">展开编辑原始 JSON（与上方卡片双向同步）</summary>
-              <p class="settings-hint">直接编辑 servers 数组。环境变量会加密保存在本机；已保存的值显示为 [configured]。</p>
-              <textarea
-              class="settings-input"
-              id="mcp-servers-json"
-              rows="16"
-              spellcheck="false"
-              style="width:100%;min-height:280px;resize:vertical;font-family:'JetBrains Mono',ui-monospace,monospace;line-height:1.55;"
-            <p class="settings-hint">点击“应用配置并连接”后，Ella会启动已启用的 MCP Server、读取工具目录，并通过 find_tool 按需加载工具。command 会直接启动本地程序，请只配置你信任的 Server。环境变量会加密保存在本机；已保存的值显示为 [configured]。</p>
+            <div class="settings-section-label">连接状态</div>
+            <pre id="mcp-status" style="margin:0;white-space:pre-wrap;word-break:break-word;color:var(--ink2);font:12px/1.65 'JetBrains Mono',ui-monospace,monospace;">尚未加载</pre>
+          </div>
+
+          <details class="settings-advanced-details" id="mcp-json-details">
+            <summary>高级 · 编辑原始 JSON（与上方卡片双向同步）</summary>
+            <p class="settings-hint">command 会直接启动本地程序，请只配置你信任的 Server。环境变量会加密保存在本机；已保存的值显示为 [configured]。</p>
             <textarea
               class="settings-input"
               id="mcp-servers-json"
@@ -1017,18 +1012,13 @@ const createSettingsModal = () => `
     "timeoutMs": 60000
   }
 ]'></textarea>
-            </details>
-          </div>
+          </details>
 
-          <div class="settings-section">
-            <div class="settings-section-label">连接状态</div>
-            <pre id="mcp-status" style="margin:0;white-space:pre-wrap;word-break:break-word;color:var(--ink2);font:12px/1.65 'JetBrains Mono',ui-monospace,monospace;">尚未加载</pre>
-          </div>
-
-          <div class="settings-section settings-section-action">
-            <button class="settings-save-btn" id="settings-save-mcp" type="button">应用配置并连接</button>
-            <span class="settings-feedback" id="settings-mcp-feedback"></span>
-          </div>
+          <details class="settings-advanced-details">
+            <summary>内置工具与能力（开箱即用，无需配置）</summary>
+            <p class="settings-hint">以下为随应用内置、开箱即用的能力，可直接由 Agent 调用。</p>
+            <div id="builtin-capabilities-list" style="font:12px/1.75 'JetBrains Mono',ui-monospace,monospace;color:var(--ink2);white-space:pre-wrap;">加载中…</div>
+          </details>
         </div>
 
         <!-- ── 米家智能家居 tab ── -->
@@ -1164,6 +1154,19 @@ const createSettingsModal = () => `
 
         <!-- ── 高级功能 tab ── -->
         <div class="settings-tab" data-tab="advanced">
+          <div class="settings-section">
+            <div class="settings-section-label">浏览器控制模式</div>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-browser-mode-select">控制方式</label>
+              <select class="settings-select" id="settings-browser-mode-select">
+                <option value="auto">自动（推荐 · Ella BrowserSkill）</option>
+                <option value="system">系统默认浏览器</option>
+                <option value="embedded">内置浏览器（Playwright）</option>
+              </select>
+            </div>
+            <p class="settings-hint">决定 Agent 用哪条路径浏览网页：自动用内置 BrowserSkill（CDP 语义桥），系统用本机默认浏览器，内置用 Playwright 独立浏览器。切换后立即生效。</p>
+            <span class="settings-feedback" id="settings-browser-mode-feedback"></span>
+          </div>
           <div class="settings-section">
             <div class="settings-section-label">Ella 内置浏览器</div>
             <p class="settings-hint">独立隔离的 Chromium 内核，可被 AI 通过 browser_* 工具实时导航、点击与渲染测试；也支持手动打开与隐藏。</p>
