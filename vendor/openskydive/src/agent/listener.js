@@ -1,0 +1,171 @@
+// The voice listener (route A, docs/voice-realtime.md): a Gemini Live session that hears the user's microphone
+// directly, with no speech recognizer before it and no /agent/intent call, and drives the run manager through
+// three tools: start_task, steer_task and stop_task. It serves whatever planner executes the task (a hosted
+// model, a local one, Claude or an attached MCP agent); a realtime planner's own session takes the audio itself
+// while it runs (src/agent/audio.js). The model never speaks: what it says is dropped. It is told the task
+// state when the session opens and again as runs start and end ([bracketed] context it does not answer).
+// Live sessions end now and then (about 10 minutes, or a network error): the listener opens a new one, and
+// gives up after three failures in a row.
+import { agentSettings } from "./settings.js";
+import { assertCanRun } from "./permgate.js";
+import { liveProvider, openLive, tidy, NO_LIVE_KEY } from "../voice/live.js";
+
+const HAN = /\p{Script=Han}/u;
+
+export const LISTENER_TOOLS = [
+  { name: "start_task", description: "Give the computer agent a new task. A task in progress is stopped first.",
+    parameters: { type: "object", properties: { instruction: { type: "string", description: "The request as one clear instruction in the user's language; names, numbers and quoted text exactly as said." } }, required: ["instruction"] } },
+  { name: "steer_task", description: "Correct or add to the task in progress, or continue the task that just finished on the same thread.",
+    parameters: { type: "object", properties: { text: { type: "string", description: "Only the new words, as an instruction in the user's language." } }, required: ["text"] } },
+  { name: "stop_task", description: "Stop the task in progress.", parameters: { type: "object", properties: { reason: { type: "string" } } } },
+  { name: "not_for_me", description: "What was said is not a request to the computer (talk to people, thinking aloud, a question to oneself, filler). Changes nothing.",
+    parameters: { type: "object", properties: { reason: { type: "string" } } } },
+];
+
+export const LISTENER_PROMPT = `You are the ears of OpenSkydive, an agent that operates this computer. You hear the user's microphone directly. You never talk: after each thing the user says, you call exactly one of your tools.
+- The user asks the computer to do something: start_task, with the request written as one clear instruction. Keep names, numbers and quoted text exactly as said.
+- Never translate: an instruction or correction said in Chinese is written in Chinese, one said in English in English.
+- While a task is running, a correction or an addition to it ("no, the red one", "and then save it") is steer_task with just the new words; a different request is start_task.
+- "Stop", "cancel", "never mind", "停", "停下", "算了", "别做了" while a task runs: stop_task.
+- Right after a task finished, a follow-up about it ("now the same for March", "undo that") is steer_task: it continues on the same thread.
+- Speech addressed to another person (a name, "honey", "老婆", a question to someone in the room or on a call), thinking aloud, filler words, background audio or media: not_for_me. A request only counts when it asks the computer to act ("open…", "write…", "click…", "帮我…", "打开…"). A question is not a task unless it asks the computer to look something up ("look up…", "帮我查…"): a question said to oneself or to someone else is not_for_me.
+- When in doubt, not_for_me: a missed request is simply said again, while a wrong task acts on the user's computer.
+Lines in [brackets] are the task state, not the user speaking; never answer them.`;
+
+const PTT_NOTE = "\nThe user is holding the talk key: what they say now is meant for the computer, so always call a tool.";
+const MAX_PENDING = 16000 * 2 * 5; // 5 s of PCM16 while the session opens
+
+export class Listener {
+  // send(v): a message to the app. onLive(v): every Live message (transcripts). open (tests): in place of openLive.
+  // onAnswer(): a tool call was acted on (each spoken turn ends in exactly one).
+  constructor({ runs, send = () => {}, onLive = () => {}, onFail = () => {}, onAnswer = () => {}, ptt = false, context = null, open = openLive }) {
+    Object.assign(this, { runs, send, onLive, onFail, onAnswer, ptt, context, open });
+    this.session = null;
+    this.pending = [];
+    this.pendingBytes = 0;
+    this.failures = 0;
+    this.closed = false;
+    this.known = new Set(); // runs the session was told about
+  }
+
+  async start() {
+    const settings = agentSettings(this.runs.rt);
+    const { provider, apiKey } = liveProvider(this.runs.rt.cfg.providers, settings.provider);
+    if (!apiKey) throw new Error(NO_LIVE_KEY);
+    this.provider = provider;
+    this.apiKey = apiKey;
+    await this.connect();
+    this.off = this.runs.subscribe((ev) => this.event(ev), this.runs.seq);
+  }
+
+  async connect() {
+    const s = await this.open({
+      provider: this.provider, apiKey: this.apiKey, tools: LISTENER_TOOLS,
+      system: `${LISTENER_PROMPT}${this.ptt ? PTT_NOTE : ""}\n\n${this.state()}`,
+      onMessage: (v) => this.message(v),
+      onClose: () => this.reopen(),
+    });
+    if (this.closed) { s.close(); return; }
+    this.session = s;
+    this.failures = 0;
+    for (const p of this.pending.splice(0)) s.audio(p);
+    this.pendingBytes = 0;
+  }
+
+  reopen() {
+    this.session = null;
+    if (this.closed) return;
+    if (++this.failures > 3) { this.onFail(new Error("Gemini Live keeps closing the voice session")); return; }
+    setTimeout(() => { if (!this.closed) this.connect().catch(() => this.reopen()); }, 300 * this.failures);
+  }
+
+  // The task state in words, for the system instruction and for [context] notes.
+  state() {
+    const a = this.runs.active;
+    if (a && !a.result) return `[A task is running: ${(a.said ?? [a.instruction]).join(" / ")}]`;
+    if (a?.result) return `[No task is running. The last task was: ${a.instruction}. It ended: ${String(a.result.text ?? "").slice(0, 300)}]`;
+    return "[No task is running.]";
+  }
+
+  audio(pcm) {
+    if (this.session) return this.session.audio(pcm);
+    if (this.pendingBytes + pcm.length > MAX_PENDING) return;
+    this.pending.push(pcm);
+    this.pendingBytes += pcm.length;
+  }
+
+  end() { this.session?.audioEnd(); }
+
+  close() {
+    this.closed = true;
+    this.off?.();
+    this.session?.close();
+    this.session = null;
+  }
+
+  // Tool calls are dispatched first, so one that ends the take is in flight before its transcript is final.
+  message(v) {
+    this.heard = (this.heard ?? "") + (v.serverContent?.inputTranscription?.text ?? "");
+    const calls = v.toolCall?.functionCalls ?? [];
+    if (calls.length) { this.said = tidy(this.heard); this.heard = ""; this.inflight = this.answer(calls).catch(() => {}); }
+    this.onLive(v);
+  }
+
+  async answer(calls) {
+    const responses = [];
+    for (const c of calls) responses.push({ id: c.id, name: c.name, response: { result: await this.dispatch(c.name, c.args ?? {}) } });
+    this.session?.toolResponse(responses);
+    this.onAnswer();
+  }
+
+  // Runs one tool call against the run manager; returns what the model is told.
+  async dispatch(name, args) {
+    const runs = this.runs;
+    try {
+      const a = runs.active;
+      const running = a && !a.result;
+      if (name === "not_for_me") {
+        this.send({ type: "ignored" });
+        return "Nothing done.";
+      }
+      if (name === "stop_task") {
+        if (!running) return "No task is running.";
+        this.send({ type: "dispatch", action: "stop", run_id: a.id });
+        runs.stop(a.id);
+        return "Stopped.";
+      }
+      let text = String((name === "start_task" ? args.instruction : args.text) ?? "").trim();
+      // Now and then the model writes Chinese speech in English (2 of 120 bench lines): the user's own words go instead.
+      if (this.said && HAN.test(this.said) && text && !HAN.test(text)) text = this.said;
+      if (!text) return "error: no words to send";
+      if (name === "steer_task" && running) {
+        await assertCanRun(runs, a.provider);
+        this.send({ type: "dispatch", action: "steer", text, run_id: a.id });
+        runs.steer(a.id, text, this.context);
+        return "Sent to the running task.";
+      }
+      if (name !== "start_task" && name !== "steer_task") return `error: unknown tool ${name}`;
+      const follow = name === "steer_task" && a?.result;
+      await assertCanRun(runs, follow ? a.provider : undefined);
+      // The app starts showing the run before the service names it, as for a typed task.
+      this.send({ type: "dispatch", action: follow ? "continue" : "start", text });
+      const run = follow ? runs.steer(a.id, text, this.context) : runs.start(text, { context: this.context, thread: "continue" });
+      this.known.add(run.id);
+      this.send({ type: "started", run_id: run.id });
+      return follow ? "Continued the last task." : "Started.";
+    } catch (e) {
+      this.send({ type: "error", error: e.message, code: e.extra?.code ?? "dispatch" }); // a code: the voice session goes on
+      return `error: ${e.message}`;
+    }
+  }
+
+  // Run events: the session hears when a task starts (typed, or from another app) and when it ends.
+  event(ev) {
+    if (!this.session || !ev.run_id) return;
+    if (ev.type === "final") return this.session.note(this.state());
+    if (ev.type === "status" && ev.state === "planning" && !this.known.has(ev.run_id)) {
+      this.known.add(ev.run_id);
+      this.session.note(this.state());
+    }
+  }
+}

@@ -942,7 +942,7 @@ const createSettingsModal = () => `
                 <span class="settings-toggle-track"></span>
               </label>
             </div>
-            <p class="settings-hint">OpenSkydive <b>不是 Ella 内置组件</b>，需要本机另行安装并连接它的 MCP 服务才会生效。<b style="color:var(--warm,#e0a64d);">开启后会通过多轮截图 + 模型逐步决策来操作电脑，会明显加快额度 / Token 消耗速度</b>。关闭（默认）时使用 Ella 内置键鼠执行器，直接本地执行、不额外消耗模型额度；推荐保持关闭。</p>
+            <p class="settings-hint">OpenSkydive <b>已内置于 Ella</b>（无需另行安装）。<b style="color:var(--warm,#e0a64d);">开启后会通过多轮截图 + 模型逐步决策来操作电脑，会明显加快额度 / Token 消耗速度</b>。关闭（默认）时使用 Ella 内置键鼠执行器，直接本地执行、不额外消耗模型额度；推荐保持关闭。</p>
             <span class="settings-feedback" id="cc-openskydive-feedback"></span>
           </div>
 
@@ -953,7 +953,7 @@ const createSettingsModal = () => `
 
           <div class="settings-section">
             <div class="settings-section-label">平台说明</div>
-            <p class="settings-hint" id="cc-platform-hint">默认使用 Ella 内置键鼠执行器：Windows / macOS / Linux 都可直接看屏幕、点击、输入，本地执行不额外消耗模型额度。如你另行安装并连接了 OpenSkydive MCP，可在上方开启原生执行器。</p>
+            <p class="settings-hint" id="cc-platform-hint">默认使用 Ella 内置键鼠执行器：Windows / macOS / Linux 都可直接看屏幕、点击、输入，本地执行不额外消耗模型额度。也可在上方开启内置的 OpenSkydive 原生执行器（会增加额度消耗）。</p>
           </div>
         </div>
 
@@ -1271,7 +1271,7 @@ const createSettingsModal = () => `
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">正式版本</span>
               <span class="settings-config-info about-version-row">
-                <span class="about-version-num" id="settings-current-version">1.0.4</span>
+                <span class="about-version-num" id="settings-current-version">1.0.5</span>
                 <button class="about-update-pill" id="settings-check-update-btn" type="button">检查更新</button>
                 <button class="about-update-pill primary hidden" id="settings-download-update-btn" type="button">前往下载</button>
                 <button class="about-update-pill hidden" id="settings-ignore-update-btn" type="button">忽略</button>

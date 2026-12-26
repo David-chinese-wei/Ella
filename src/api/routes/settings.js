@@ -158,7 +158,26 @@ export async function handleSettingsRoutes(req, res, url, { requireLocalOrToken,
       const body = await readJsonBody(req)
       const useOpenSkydive = body?.useOpenSkydive === true
       setConfig(USE_OPENSKYDRIVE_CONFIG_KEY, useOpenSkydive ? 'true' : 'false')
-      jsonResponse(res, 200, { ok: true, computerControl: { useOpenSkydive } })
+      let service = null
+      if (useOpenSkydive) {
+        try {
+          const { ensureOpenSkydiveService } = await import('../../mcp/openskydive-bundle.js')
+          service = await ensureOpenSkydiveService({ timeoutMs: 22000 })
+        } catch (e) {
+          service = { ok: false, error: e?.message || String(e) }
+        }
+      }
+      // 让内置 MCP server 列表立即按新开关重建连接（开启时连上 OpenSkydive，关闭时断开并移除）
+      try {
+        const { reconcileMcpClients } = await import('../../mcp/client-manager.js')
+        await reconcileMcpClients()
+      } catch {}
+      jsonResponse(res, 200, {
+        ok: true,
+        computerControl: { useOpenSkydive },
+        serviceReady: service ? service.ok === true : false,
+        ...(service && !service.ok && service.error ? { serviceError: service.error } : {}),
+      })
     } catch (err) {
       jsonResponse(res, err.statusCode === 413 ? 413 : 400, { ok: false, error: err.message })
     }

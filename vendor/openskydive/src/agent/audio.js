@@ -1,0 +1,168 @@
+// WS /agent/audio: raw microphone audio straight to the executing agent (route A, docs/voice-realtime.md), with
+// no speech recognizer and no /agent/intent call in between. The app streams binary frames of PCM16 LE, 16 kHz
+// mono, 20 to 40 ms each, and may send text frames: {"type":"context","context":{...}} (what was under the
+// pointer, as for POST /agent) and "Done" (the take ended). ?ptt=1 marks push-to-talk: all of it is for the agent.
+// Where the audio goes is picked when speech starts (a loud chunk after a pause), never in mid-utterance:
+//   - into the running realtime planner's own Live session (RealtimeBrain.sendAudio), which hears the user and
+//     changes course in its next generation; what it heard joins the run's words and its thread (kind "voice");
+//   - else into the listener (listener.js), a Live session that starts, steers and stops runs of any planner.
+// Text frames back: {type:"ready"}, {type:"route", route:"brain"|"listener"}, {type:"transcript", text, final}
+// (Live's input transcription, for display only: nothing waits for it), {type:"dispatch", action:"start"|
+// "continue"|"steer"|"stop", text?, run_id?}, {type:"started", run_id}, {type:"ignored"} (the last words were not
+// for the agent), {type:"error", error} and, after "Done",
+// {type:"end"} before the socket closes. Browsers are refused (any Origin header), as on the HTTP routes.
+import { acceptWebSocket } from "../voice/ws.js";
+import { RealtimeBrain } from "./realtime.js";
+import { Listener } from "./listener.js";
+import { Gain } from "../voice/gain.js";
+import { tidy } from "../voice/live.js";
+
+const ONSET_GAP_MS = 600; // quiet before a loud chunk that makes it the start of a new utterance
+const END_WAIT_MS = 2500; // after "Done": time for the last words' dispatch before the socket closes
+
+export function audioUpgrade(req, socket, url, runs, log = () => {}, { open } = {}) {
+  if (url.pathname !== "/agent/audio") return false;
+  if (req.headers.origin) { socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return true; }
+  const ws = acceptWebSocket(req, socket);
+  if (!ws) return true;
+  const s = new AudioSession({ runs, ws, log, ptt: url.searchParams.get("ptt") === "1", open });
+  ws.on("message", (m) => s.message(m));
+  ws.on("close", () => s.close());
+  s.start();
+  return true;
+}
+
+export class AudioSession {
+  constructor({ runs, ws, log = () => {}, ptt = false, open }) {
+    Object.assign(this, { runs, ws, log });
+    this.closed = false;
+    this.route = "listener";
+    this.brain = null;
+    this.quietSince = 0; // when the last loud chunk was (0: none yet, so the first loud one is an onset)
+    this.heard = "";
+    this.gain = new Gain(); // a quiet microphone is brought up to speech level (gain.js)
+    this.listener = new Listener({
+      runs, ptt, send: (v) => this.send(v), onLive: (v) => this.live(v), ...(open && { open }),
+      onFail: (e) => this.fail(e),
+      // After "Done", the socket closes once the listener has acted on the last words (its tool call comes
+      // about 100 ms after their transcript).
+      onAnswer: () => { if (this.ending) this.finish(); },
+    });
+  }
+
+  send(v) { if (!this.closed) this.ws.send(JSON.stringify(v)); }
+
+  start() {
+    this.listener.start().then(() => {
+      this.log("voice: realtime audio ready");
+      this.send({ type: "ready", route: this.route });
+    }, (e) => this.fail(e));
+  }
+
+  fail(e) {
+    this.log(`voice: realtime audio refused: ${e.message}`);
+    this.send({ type: "error", error: e.message });
+    this.ws.close();
+  }
+
+  message(m) {
+    if (this.closed) return;
+    if (typeof m !== "string") return this.audio(m);
+    if (m.trim() === "Done") return this.end();
+    let v;
+    try { v = JSON.parse(m); } catch { return; }
+    if (v.type === "context") this.listener.context = v.context ?? null;
+    if (v.type === "end") this.end();
+  }
+
+  audio(raw) {
+    if (this.ending || raw.length < 2) return;
+    const pcm = this.gain.apply(raw);
+    const now = Date.now();
+    if (this.gain.loud) {
+      if (!this.quietSince || now - this.quietSince > ONSET_GAP_MS) this.pick();
+      this.quietSince = now;
+      this.unsaid = true; // speech that no final transcript has closed yet
+    }
+    if (this.route === "brain" && this.brain?.sendAudio(Buffer.from(pcm).toString("base64"))) return;
+    if (this.route === "brain") this.pick(); // the run ended or its session closed: the listener hears the rest
+    this.listener.audio(pcm);
+  }
+
+  // The executing agent hears the user itself while it is a realtime planner with an open session.
+  pick() {
+    const run = this.runs.active;
+    const brain = run && !run.result && run.brain instanceof RealtimeBrain && run.brain.ws?.readyState === 1 ? run.brain : null;
+    if (brain === this.brain) return;
+    if (this.brain) this.brain.onLive = this.brain.onCancel = null;
+    if (!this.brain && brain) this.listener.end(); // the utterance the listener heard last is over
+    this.brain = brain;
+    this.run = brain ? run : null;
+    if (brain) {
+      brain.onLive = (v) => this.live(v);
+      // Live cancelled the calls whose steps run now: abort the steps (the session stays; no turn waits).
+      brain.onCancel = () => run.ctl?.abort(new Error("heard"));
+    }
+    this.route = brain ? "brain" : "listener";
+    this.log(`voice: realtime audio to the ${this.route}`);
+    this.send({ type: "route", route: this.route });
+  }
+
+  // Live's input transcription, shown as it comes; final at the end of the spoken turn.
+  live(v) {
+    const t = v.serverContent?.inputTranscription?.text;
+    if (t) {
+      this.heard += t;
+      this.send({ type: "transcript", text: tidy(this.heard), final: false });
+    }
+    const over = v.voiceActivity?.type === "ACTIVITY_END" || v.toolCall || v.serverContent?.turnComplete || v.serverContent?.generationComplete;
+    if (!over || !this.heard.trim()) return;
+    const text = tidy(this.heard);
+    this.heard = "";
+    this.unsaid = false;
+    this.send({ type: "transcript", text, final: true });
+    if (this.route === "brain" && this.run) heardByRun(this.run, text);
+    if (this.ending && this.route === "brain") this.finish();
+  }
+
+  // The take ended: Live closes the spoken turn now, and the socket closes once it is acted on.
+  end() {
+    if (this.ending) return;
+    this.ending = true;
+    if (this.route === "brain") this.brain?.ws?.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+    else this.listener.end();
+    this.endTimer = setTimeout(() => this.finish(), END_WAIT_MS);
+    if (!this.unsaid && !this.heard.trim()) this.finish(); // nothing said since the last words were acted on
+  }
+
+  // After the last words' dispatch (the listener's tool call, which may wait for the permission check).
+  finish() {
+    if (this.finished) return;
+    this.finished = true;
+    clearTimeout(this.endTimer);
+    Promise.resolve(this.listener.inflight).finally(() => { this.send({ type: "end" }); this.ws.close(); });
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.endTimer);
+    if (this.brain) this.brain.onLive = this.brain.onCancel = null;
+    this.listener.close();
+  }
+}
+
+// Words a realtime planner heard as audio: they count as the user's words of the run (tool gates read them)
+// and enter its thread, marked so the session is not sent them again as text (realtime.js).
+export function heardByRun(run, text) {
+  run.said?.push(text);
+  run.thread?.push({ role: "user", content: text }, { kind: "voice", run: run.id });
+}
+
+export function rms(pcm) {
+  const n = pcm.length >> 1;
+  if (!n) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) { const x = pcm.readInt16LE(i * 2); sum += x * x; }
+  return Math.sqrt(sum / n);
+}

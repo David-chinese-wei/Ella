@@ -13,15 +13,13 @@ import { execComputerControl } from '../../fusion/computer-executor.js'
 import { pushMessage } from '../../inbound-message.js'
 import { hideAllVirtualCursors } from '../../virtual-cursor.js'
 import { jsonResponse, readJsonBody } from '../utils.js'
-import { getConfig } from '../../db.js'
+import {
+  isOpenSkydiveEnabled,
+  USE_OPENSKYDRIVE_CONFIG_KEY,
+} from '../../mcp/openskydive-bundle.js'
 
-// OpenSkydive 执行器开关（默认关闭）：OpenSkydive 并非 Ella 内置组件，
-// 需要用户另行安装并连接其 MCP 服务；开启后会把多轮截图/决策交给模型，额度消耗更快。
-export const USE_OPENSKYDRIVE_CONFIG_KEY = 'computer_control_use_openskydive'
-
-export function isOpenSkydiveEnabled() {
-  try { return getConfig(USE_OPENSKYDRIVE_CONFIG_KEY) === 'true' } catch { return false }
-}
+// 供 settings 路由复用（OpenSkydive 已内置在 Ella 中，由设置开关控制，默认关闭）
+export { isOpenSkydiveEnabled, USE_OPENSKYDRIVE_CONFIG_KEY }
 
 const PROVIDER_ID = 'openskydive'
 const SERVER_ID_CANDIDATES = ['openskydive', 'OpenSkydive', 'open-skydive']

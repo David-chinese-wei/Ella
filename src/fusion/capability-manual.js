@@ -29,7 +29,10 @@ export const CAPABILITY_MANUAL = `## Ella 架构：能力、工具与调度手�
 - 键鼠 computer：computer_control（action: screenshot / click / double_click / right_click / move / type / key / scroll / drag；坐标是屏幕像素，原点左上角）。
   · **直接可用、无需用户先打开「电脑控制」悬浮窗**：用户说「用电脑控制功能 / 帮我操作电脑 / 点某处 / 输入文字 / 看看屏幕」时，立刻调用 computer_control，不要要求用户先点按钮或开窗。悬浮窗只是可视化面板，GUI 可操作时它会自动配合（或独立工作）。
   · 标准步骤：① computer_control(action="screenshot") 拿到当前屏幕截图；② 根据截图像素坐标 click/double_click/right_click/move/drag；③ type 输入文本、key 按组合键（如 "ctrl+c"、"alt+Tab"、"Enter"）、scroll 滚动；④ 每次有副作用的操作后再 screenshot 核验结果。
-  · OpenSkydive 不是 Ella 内置组件（需用户另行安装并在「设置 → 电脑控制」里开启）。只有当设置里已开启 OpenSkydive 且其 MCP 已连接（工具列表出现 mcp__openskydive__* 的 observe/act）时，才可以优先用 observe/act；默认关闭或未连接时直接用 computer_control，不要卡住，也不要让用户去装/开 OpenSkydive。
+  · OpenSkydive 已内置于 Ella，但默认关闭；只有用户在「设置 → 电脑控制」里开启后才会加载（工具列表会出现 mcp__openskydive__observe 与 mcp__openskydive__act）。开启且已连接时优先用它们后台操作（不移动真实鼠标、可按元素索引点击）：
+    - ① observe 必填 app：应用名/进程名/路径（Windows 如 notepad.exe、chrome.exe、msedge.exe、explorer.exe、Ella.exe；macOS 填 bundle id 或应用名），常用参数 screenshot=true、max_width=1280；返回窗口标题、无障碍树（带可点击的元素索引）与截图。
+    - ② act 用同一个 app，steps 里可放 {click: 元素索引或[x,y]}、{type: "文本"}、{key: "ctrl+s"}、{scroll: {...}}、{drag: {...}}、{wait: ...}，一次批量执行并回传执行后的界面状态 state；配合 until 可等待界面变化。
+    - ③ 每次 act 后看返回的 state/effect 判断是否真的生效，失败则重新 observe 再试。默认关闭或未连接时直接用 computer_control，不要把用户卡在开关上。
   · 有破坏性的动作（删除、付款、发送消息等）先向用户确认；其他常规操作直接执行并简短汇报每一步结果。
 
 ### 二·补、MCP 与外部能力
@@ -42,6 +45,7 @@ export const CAPABILITY_MANUAL = `## Ella 架构：能力、工具与调度手�
 
 ### 三、本地服务与端口（方法/端口/方式）
 - 主 API/HTTP/SSE/WS：默认 127.0.0.1:3721（被占用时找可用端口，见 ELLA_PORT）。前端通过 SSE /events 收事件、WS /scene 收声明式 UI。
+- 内置 OpenSkydive 服务（可选电脑控制原生执行器）：本地 http://127.0.0.1:18790（MCP 端点 /mcp，健康检查 /health），仅在「设置 → 电脑控制」开启后由 Ella 自动拉起；Ella 已通过内置 MCP 注入 observe/act 工具，无需手动访问该端口。
 - 本地 Whisper ASR：语音识别走本地 whisper 服务（离线可用），语音输入保留原生 ASR 能力。
 - 语音输出：voice_output.mode=auto/cloud/local；云端 5 供应商(豆包/MiniMax/OpenAI/ElevenLabs/火山)+8 豆包音色；本地用 Web Speech API 多音色离线合成；用户已选音色不得改动。
 - 能力后端端口：工具市场安装的第三方能力以独立端口服务运行，由 marketplace 统一调度；调用用对应 schema，无需手写 HTTP。

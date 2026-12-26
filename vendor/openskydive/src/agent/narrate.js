@@ -1,0 +1,46 @@
+// The words of spoken feedback outside live video (tts.js, summary.js): the language follows the user's words (a
+// Chinese instruction is answered in Chinese whatever the UI language), Traditional when the instruction is written in
+// Traditional characters, and an answer is cut for speech (briefAnswer). Since 2026-12-24 nothing is said while a run
+// starts or works (founder: "不停地说『好的好的』"); summary.js speaks one line when a stretch of work is done.
+
+const ANSWER_MAX = 60; // CJK characters of the answer spoken (about 12 s); Latin text gets twice as many characters
+const TRAD = /[開關這為們說話請幫裡後點時麼個來對發會還應該經過圖書寫訊號網頁圖檔錄視聽讀變體與從見計].*/;
+
+const LANGS = new Set(["zh-Hans", "zh-Hant", "en"]); // the languages spoken
+
+export const hasCJK = (s) => /[\u3400-\u9fff]/.test(String(s ?? ""));
+
+/** The language spoken back: the user's words decide; `fallback` (the app's) only for words with no letters. */
+export function speechLang(text, fallback = "en") {
+  const s = String(text ?? "");
+  if (hasCJK(s)) return TRAD.test(s) ? "zh-Hant" : "zh-Hans";
+  if (/[A-Za-z]/.test(s)) return "en";
+  return LANGS.has(fallback) ? fallback : "en";
+}
+
+/** {lang} of a run's words for its final event: the apps write the result card's own sentences in it, so a Chinese
+ *  instruction gets an all-Chinese card whatever the interface language (v0.1.36 mixed them). null without letters. */
+export const wordsLang = (words) => (/[A-Za-z\u3400-\u9fff]/.test(String(words ?? "")) ? { lang: speechLang(words) } : null);
+
+/** The answer cut for speech: markdown and code dropped, the first sentences up to about ANSWER_MAX characters. */
+export function briefAnswer(text) {
+  let s = String(text ?? "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, "")
+    .replace(/[`*_#>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (s.startsWith("Error: ")) s = s.slice(7);
+  const max = hasCJK(s) ? ANSWER_MAX : ANSWER_MAX * 2;
+  if (s.length <= max) return s;
+  const sentences = s.match(/[^。！？!?；;]+[。！？!?；;]?|[^.]+(?:\.(?=\s|$)|$)/gu) ?? [s];
+  let out = "";
+  for (const part of sentences) {
+    if (out && (out + part).length > max) break;
+    out += part;
+  }
+  if (out.length > max) out = out.slice(0, max).replace(/[，,、\s]+[^，,、\s]*$/u, "") + "…";
+  return out.trim();
+}

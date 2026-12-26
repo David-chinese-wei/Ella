@@ -2249,28 +2249,53 @@ async function ensureOpenSkydiveService() {
     } catch { return false }
   }
   if (await probe()) return true
-  // 找 openskydive 可执行：优先 PATH，其次常见源码路径
-  const candidates = [
-    'openskydive',
-    '/workspace/openskydive_src_full/bin/openskydive.js',
-  ]
-  const spawned = candidates.some((cmd) => {
+  // 内置 OpenSkydive：打包后位于 resources/openskydive，开发模式位于 vendor/openskydive
+  const nodePath = require('node:path')
+  const nodeFs = require('node:fs')
+  const resourceBase = app.isPackaged ? process.resourcesPath : nodePath.join(app.getAppPath(), 'vendor')
+  const bundleDirs = [nodePath.join(resourceBase, 'openskydive'), nodePath.join(resourceBase, 'vendor', 'openskydive')]
+  const cliCandidates = []
+  for (const dir of bundleDirs) {
+    const cli = nodePath.join(dir, 'bin', 'openskydive.js')
+    if (nodeFs.existsSync(cli)) cliCandidates.push(cli)
+  }
+  let spawned = false
+  for (const cli of cliCandidates) {
     try {
-      const isNode = cmd.endsWith('.js')
-      const args = isNode ? [cmd, 'serve', '--port', String(port)] : ['serve', '--port', String(port)]
-      const child = require('node:child_process').spawn(isNode ? process.execPath : cmd, args, {
+      const root = nodePath.dirname(nodePath.dirname(cli))
+      const helper = [nodePath.join(resourceBase, 'openskydive-native.exe'), nodePath.join(root, 'openskydive-native.exe'), nodePath.join(root, 'native-win', 'target', 'release', 'openskydive-native.exe')]
+        .find(p => { try { return nodeFs.existsSync(p) } catch { return false } }) || ''
+      const child = require('node:child_process').spawn(process.execPath, [cli, 'serve', '--port', String(port)], {
         detached: true, stdio: 'ignore', windowsHide: true,
-        cwd: isNode ? require('node:path').dirname(cmd) : undefined,
+        cwd: root,
+        env: {
+          ...process.env,
+          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+          OPENSKYDIVE_PORT: String(port),
+          ...(helper ? { OPENSKYDIVE_NATIVE_APP: helper } : {}),
+        },
+      })
+      child.on('error', () => {})
+      child.unref()
+      spawned = true
+      break
+    } catch {}
+  }
+  // 兼容系统里另行安装的 openskydive 命令（PATH）
+  if (!spawned) {
+    try {
+      const child = require('node:child_process').spawn('openskydive', ['serve', '--port', String(port)], {
+        detached: true, stdio: 'ignore', windowsHide: true,
         env: { ...process.env, OPENSKYDIVE_PORT: String(port) },
       })
       child.on('error', () => {})
       child.unref()
-      return true
-    } catch { return false }
-  })
+      spawned = true
+    } catch {}
+  }
   if (!spawned) return false
-  for (let i = 0; i < 20; i += 1) {
-    await new Promise(r => setTimeout(r, 400))
+  for (let i = 0; i < 40; i += 1) {
+    await new Promise(r => setTimeout(r, 500))
     if (await probe()) return true
   }
   return false

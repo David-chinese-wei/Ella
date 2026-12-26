@@ -517,7 +517,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         if (useOpenSkydive) {
           text.textContent = "OpenSkydive 未连接 · 已用内置键鼠";
           badge.textContent = "内置执行器";
-          sub.textContent = "已开启 OpenSkydive，但未检测到可用的 OpenSkydive MCP 服务；当前自动使用内置键鼠执行器（看屏幕 + 点击 + 输入）";
+          sub.textContent = "已开启 OpenSkydive，但 OpenSkydive 服务尚未就绪；当前自动使用内置键鼠执行器（看屏幕 + 点击 + 输入）";
         } else {
           text.textContent = "内置键鼠已就绪";
           badge.textContent = "内置执行器";
@@ -535,7 +535,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         sub.textContent = "请检查执行器配置后重试";
       }
       if (platformHint) {
-        platformHint.textContent = `当前平台：${r?.platform || "未知"}。默认使用 Ella 内置键鼠执行器（Windows / macOS / Linux 均可直接看屏幕、点击、输入，本地执行不额外消耗模型额度）；如另行安装并连接了 OpenSkydive MCP，可在上方开启原生执行器（会增加额度消耗）。`;
+        platformHint.textContent = `当前平台：${r?.platform || "未知"}。默认使用 Ella 内置键鼠执行器（Windows / macOS / Linux 均可直接看屏幕、点击、输入，本地执行不额外消耗模型额度）；也可在上方开启内置的 OpenSkydive 原生执行器（会增加额度消耗）。`;
       }
     } catch (e) {
       dot.classList.add("error");

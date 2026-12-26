@@ -119,6 +119,14 @@ export function inspectWindowsSignature(filePath) {
   }
 }
 
+function ensureVendoredOpenSkydiveDeps() {
+  const vendorRoot = path.join(projectRoot, 'vendor', 'openskydive')
+  const sdk = path.join(vendorRoot, 'node_modules', '@modelcontextprotocol', 'sdk')
+  if (!fs.existsSync(path.join(vendorRoot, 'package.json')) || fs.existsSync(sdk)) return
+  console.log('[build:win] installing bundled OpenSkydive runtime dependencies')
+  run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--prefix', vendorRoot, '--omit=dev', '--no-audit', '--no-fund'])
+}
+
 export function signingIsRequired(args = process.argv.slice(2), env = process.env) {
   const required = args.includes('--require-signing') || /^(1|true|yes)$/i.test(String(env.ELLA_REQUIRE_WINDOWS_SIGNING || ''))
   if (args.includes('--allow-unsigned') && required) throw new Error('--allow-unsigned conflicts with required Windows signing; remove --require-signing and ELLA_REQUIRE_WINDOWS_SIGNING')
@@ -137,6 +145,7 @@ function main() {
   run(process.execPath, ['scripts/check-native-dependency-versions.mjs'])
   run(process.execPath, ['scripts/prebuild-clean.mjs'])
   validateWindowsNativeDependencies()
+  ensureVendoredOpenSkydiveDeps()
   run(process.execPath, ['scripts/prepare-node-runtime.mjs', '--platform=win32', '--arch=x64'])
   run(process.execPath, [
     './node_modules/@electron/rebuild/lib/cli.js',

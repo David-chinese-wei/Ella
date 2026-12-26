@@ -19,6 +19,7 @@ import { assertWebUrlAllowed } from '../capabilities/tools/web/url-policy.js'
 import { getRuntimeMcpServers } from './config.js'
 import { finishVirtualCursor, isComputerControlTool, trackComputerControlTool } from '../virtual-cursor.js'
 import { ensureExternalBrowserEndpoint } from './external-browser.js'
+import { isOpenSkydiveEnabled, createBuiltInOpenSkydiveServer, isOpenSkydiveServerEntry } from './openskydive-bundle.js'
 import {
   BUILTIN_BROWSER_ALLOWED_TOOLS,
   BUILTIN_CHROME_DEVTOOLS_ID,
@@ -246,7 +247,22 @@ async function connectServer(server, { ClientClass = Client, TransportClass = St
 }
 
 async function desiredMcpServers(servers) {
-  const list = [...(Array.isArray(servers) ? servers : [])]
+  // 内置 OpenSkydive 由「设置 → 电脑控制」开关控制：开启时注入内置 server（源码/依赖/原生 helper 随 Ella 打包），
+  // 关闭时移除任何 OpenSkydive 条目，保证不用它时既不连接也不进入模型工具列表。
+  const osdEnabled = isOpenSkydiveEnabled()
+  const list = []
+  for (const server of (Array.isArray(servers) ? servers : [])) {
+    if (isOpenSkydiveServerEntry(server)) continue // 内置版本接管 / 关闭时移除
+    list.push(server)
+  }
+  if (osdEnabled) {
+    try {
+      const builtinOsd = createBuiltInOpenSkydiveServer()
+      if (builtinOsd) list.push(builtinOsd)
+    } catch (error) {
+      console.warn('[openskydive] builtin server unavailable:', error?.message || error)
+    }
+  }
   const backend = browserBackend()
   if (backend !== 'browserskill' && !list.some(server => server.id === BUILTIN_CHROME_DEVTOOLS_ID)) {
     try {
