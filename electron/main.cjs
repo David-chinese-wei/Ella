@@ -1898,7 +1898,7 @@ function expandComputerControl() {
     ? saved
     : (() => {
         const area = ccWorkArea()
-        return { x: Math.round(area.x + area.width - 340), y: Math.round(area.y + 60), width: 320, height: 460 }
+        return { x: Math.round(area.x + area.width - 340), y: Math.round(area.y + 60), width: 320, height: 500 }
       })()
   ccAnimateBounds(target)
 }
@@ -1929,7 +1929,7 @@ function createComputerControlWindow() {
   computerControlWindow = new BrowserWindow({
     ...(x != null ? { x, y } : {}),
     width: 320,
-    height: 460,
+    height: 500,
     minWidth: 240,
     minHeight: 120,
     frame: false,

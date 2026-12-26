@@ -38,18 +38,76 @@
 }
 
 @keyframes mo-modal-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.985); }
-  to { opacity: 1; transform: none; }
+  0% { opacity: 0; transform: perspective(1400px) translate3d(0, 28px, 0) scale(0.93) rotateX(7deg); filter: blur(12px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes mo-modal-out {
+  0% { opacity: 1; transform: none; filter: blur(0); }
+  100% { opacity: 0; transform: perspective(1400px) translate3d(0, 16px, 0) scale(0.96); filter: blur(8px); }
+}
+@keyframes mo-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* ── 设置弹窗：进场（缩放 + 景深 + 去模糊）与退场（缩小模糊淡出） ────────── */
+.settings-overlay:not([hidden]) {
+  animation: mo-backdrop-in 260ms var(--mo-out) both;
+}
+.settings-overlay:not([hidden]) .settings-modal {
+  transform-origin: 50% 44%;
+  will-change: transform, opacity, filter;
+  animation: mo-modal-in 430ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.settings-overlay.closing {
+  pointer-events: none;
+  animation: mo-backdrop-out 200ms ease-in both;
+}
+.settings-overlay.closing .settings-modal {
+  animation: mo-modal-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+/* 打开时顶部高光扫过，像玻璃被点亮 */
+@keyframes mo-sheen-sweep {
+  0% { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+.settings-overlay:not([hidden]) .settings-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.16) 48%, transparent 64%);
+  transform: translateX(-120%);
+  animation: mo-sheen-sweep 900ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* ── 设置弹窗 ─────────────────────────────────────────────────────────────── */
-.settings-overlay:not([hidden]) .settings-modal {
-  animation: mo-modal-in var(--mo-3) var(--mo-out) both;
+/* ── tab 切换：方向感滑入 + 轻微景深模糊，卡片错峰浮入 ───────────────────── */
+@keyframes mo-tab-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
 }
-/* tab 切换：淡入 + 轻微上移，不做大幅滑动（内容区有滚动，大位移会晕） */
+@keyframes mo-tab-in-next {
+  from { opacity: 0; transform: translate3d(26px, 8px, 0) scale(0.994); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes mo-tab-in-prev {
+  from { opacity: 0; transform: translate3d(-26px, 8px, 0) scale(0.994); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
 .settings-tab.active {
-  animation: mo-fade-rise var(--mo-3) var(--mo-out) both;
+  animation: mo-tab-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.settings-content[data-dir="next"] .settings-tab.active { animation-name: mo-tab-in-next; }
+.settings-content[data-dir="prev"] .settings-tab.active { animation-name: mo-tab-in-prev; }
+.settings-tab.active > .settings-section {
+  animation: mo-fade-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.settings-tab.active > .settings-section:nth-child(2) { animation-delay: 45ms; }
+.settings-tab.active > .settings-section:nth-child(3) { animation-delay: 90ms; }
+.settings-tab.active > .settings-section:nth-child(4) { animation-delay: 135ms; }
+.settings-tab.active > .settings-section:nth-child(5) { animation-delay: 180ms; }
+.settings-tab.active > .settings-section:nth-child(n + 6) { animation-delay: 220ms; }
+
 .settings-nav-item {
   transition:
     transform var(--mo-2) var(--mo-out),
@@ -59,6 +117,22 @@
     color var(--mo-2) linear;
 }
 .settings-nav-item:active { transform: scale(var(--mo-press)); }
+/* 选中的导航项：弹性放大一下 + 左侧指示条生长 */
+@keyframes mo-nav-pop {
+  0% { transform: scale(0.98); }
+  55% { transform: scale(1.025) translateX(3px); }
+  100% { transform: none; }
+}
+@keyframes mo-nav-bar {
+  0% { transform: scaleY(0.1); opacity: 0; }
+  60% { transform: scaleY(1.08); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+.settings-nav-item.active { animation: mo-nav-pop 380ms cubic-bezier(0.34, 1.4, 0.5, 1); }
+.settings-nav-item.active::after {
+  transform-origin: 50% 50%;
+  animation: mo-nav-bar 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 /* 折叠区展开：内容淡入，summary 箭头不再硬切 */
 .settings-advanced-details[open] > *:not(summary) {
   animation: mo-fade-rise var(--mo-3) var(--mo-out) both;
@@ -107,6 +181,97 @@
 .ella-rail-menu {
   animation: mo-fade-rise var(--mo-2) var(--mo-out) both;
 }
+
+/* ── 设置界面控件微交互（按钮高光扫过、开关弹簧、卡片悬停） ─────────────── */
+.settings-close,
+.settings-save-btn,
+.settings-row-action,
+.settings-nav-item,
+.theme-dot {
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.4, 0.5, 1),
+    box-shadow 240ms ease,
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 200ms ease,
+    filter 200ms ease !important;
+}
+.settings-close:hover {
+  transform: rotate(90deg) scale(1.06);
+  color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cool) 14%, transparent);
+}
+.settings-close:active { transform: rotate(90deg) scale(0.9); }
+
+/* 按钮高光扫过（需要裁剪的按钮单独开 overflow） */
+button.settings-row-action,
+.settings-save-btn,
+.settings-btn {
+  position: relative;
+  overflow: hidden;
+}
+button.settings-row-action::after,
+.settings-save-btn::after,
+.settings-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 34%, rgba(255, 255, 255, 0.28) 50%, transparent 66%);
+  transform: translateX(-140%);
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+button.settings-row-action:hover::after,
+.settings-save-btn:hover::after,
+.settings-btn:hover::after {
+  transform: translateX(140%);
+}
+button.settings-row-action:hover { transform: translateY(-1px); }
+button.settings-row-action:active { transform: scale(0.96); }
+.settings-save-btn:active:not(:disabled) { transform: translateY(0) scale(0.96); }
+.settings-btn:hover { transform: rotate(18deg) scale(1.06); }
+.settings-btn:active { transform: rotate(18deg) scale(0.92); }
+
+/* 开关：轨道渐变 + 发光，滑块弹簧回弹、按下拉长（液态感） */
+.settings-toggle-track {
+  transition: background 280ms var(--mo-out), box-shadow 280ms var(--mo-out), transform 220ms var(--mo-out) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.settings-toggle:hover .settings-toggle-track {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 3px color-mix(in srgb, var(--cool) 14%, transparent);
+}
+.settings-toggle-track::after {
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.5, 1), width 180ms ease, background 200ms ease !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.settings-toggle:active .settings-toggle-track::after { width: 17px; }
+.settings-toggle input:checked + .settings-toggle-track {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--cool) 82%, #fff 10%), var(--cool));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cool) 45%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.settings-toggle input:checked + .settings-toggle-track::after { transform: translateX(16px); }
+.settings-toggle input:focus-visible + .settings-toggle-track {
+  outline: 2px solid color-mix(in srgb, var(--cool) 65%, transparent);
+  outline-offset: 2px;
+}
+
+/* 设置行/功能卡片悬停反馈 */
+.settings-row {
+  transition: background 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+}
+.settings-row:hover {
+  border-color: color-mix(in srgb, var(--cool) 26%, var(--lg-rim-soft, var(--line-strong))) !important;
+}
+.cc-feature {
+  transition: transform 280ms cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 280ms ease, border-color 240ms ease;
+}
+.cc-feature:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--cool) 32%, var(--lg-rim-soft, transparent));
+  box-shadow: var(--lg-inset, none), 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.theme-dot:hover { transform: scale(1.18); }
+.theme-dot:active { transform: scale(0.92); }
 
 /* ── 降级：关闭动效，而不是放慢 ──────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {

@@ -473,9 +473,18 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   let activeAutosaves = 0;
   let autosaveIdleTimer = null;
   let settingsOpenRequestId = 0;
+  let settingsCloseTimer = null;
 
   overlay.querySelectorAll(".settings-nav-item").forEach(btn => {
     btn.addEventListener("click", () => {
+      // 记录切换方向，让右侧内容按“前进/后退”方向滑入
+      const navItems = [...overlay.querySelectorAll(".settings-nav-item")];
+      const prevIndex = navItems.findIndex(b => b.classList.contains("active"));
+      const nextIndex = navItems.indexOf(btn);
+      const contentEl = overlay.querySelector(".settings-content");
+      if (contentEl) {
+        contentEl.dataset.dir = nextIndex === prevIndex ? "same" : (nextIndex > prevIndex ? "next" : "prev");
+      }
       overlay.querySelectorAll(".settings-nav-item").forEach(b => b.classList.remove("active"));
       overlay.querySelectorAll(".settings-tab").forEach(t => t.classList.remove("active"));
       btn.classList.add("active");
@@ -3126,6 +3135,11 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
 
   async function openSettings(tab = null) {
     const requestId = ++settingsOpenRequestId;
+    // 若上次关闭的退场动画还没结束，先取消并直接回到打开态
+    if (settingsCloseTimer) { clearTimeout(settingsCloseTimer); settingsCloseTimer = null; }
+    overlay.classList.remove("closing");
+    const contentEl = overlay.querySelector(".settings-content");
+    if (contentEl) delete contentEl.dataset.dir;
     overlay.hidden = false;
     refreshAutosaveStatus();
     // 【修复：设置打开偶发卡住/内容不全】此前 flushPendingAutosaves() 只要有一次
@@ -3158,12 +3172,26 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   }
 
   function closeSettings() {
+    if (overlay.hidden || overlay.classList.contains("closing")) return;
     setMcpDirty(false); // 关闭设置即放弃未保存的 MCP 草稿
     settingsOpenRequestId += 1;
     void flushPendingAutosaves();
     updateSecretVisibility(mapKeyInput, mapKeyToggle, false, "Web 端 Key");
     updateSecretVisibility(mapSecurityInput, mapSecurityToggle, false, "安全密钥");
-    overlay.hidden = true;
+    const finish = () => {
+      settingsCloseTimer = null;
+      overlay.hidden = true;
+      overlay.classList.remove("closing");
+    };
+    // 先播放退场动画（200ms），再真正隐藏；减少动效偏好下直接隐藏
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      finish();
+      return;
+    }
+    overlay.classList.add("closing");
+    if (settingsCloseTimer) clearTimeout(settingsCloseTimer);
+    settingsCloseTimer = setTimeout(finish, 210);
   }
 
   // 暴露给 chat.js 的斜杠命令使用

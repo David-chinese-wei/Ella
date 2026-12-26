@@ -1271,7 +1271,7 @@ const createSettingsModal = () => `
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">正式版本</span>
               <span class="settings-config-info about-version-row">
-                <span class="about-version-num" id="settings-current-version">1.0.5</span>
+                <span class="about-version-num" id="settings-current-version">1.0.6</span>
                 <button class="about-update-pill" id="settings-check-update-btn" type="button">检查更新</button>
                 <button class="about-update-pill primary hidden" id="settings-download-update-btn" type="button">前往下载</button>
                 <button class="about-update-pill hidden" id="settings-ignore-update-btn" type="button">忽略</button>

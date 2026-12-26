@@ -80,10 +80,15 @@ body {
   flex-shrink: 0;
 }
 .status-dot.connected { background: #4ade80; box-shadow: 0 0 8px rgba(74, 222, 128, 0.75); }
-.status-dot.busy    { background: #f5b446; box-shadow: 0 0 8px rgba(245, 180, 70, 0.8); animation: pulse 1.1s ease-in-out infinite; }
+/* 执行中：绿色呼吸灯（不再用橘色闪烁） */
+.status-dot.busy    { background: #4ade80; box-shadow: 0 0 10px rgba(74, 222, 128, 0.9); animation: breathe 1.7s ease-in-out infinite; }
 .status-dot.error   { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.8); }
 .status-dot.fallback { background: #fbbf24; box-shadow: 0 0 8px rgba(251, 191, 36, 0.75); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes breathe {
+  0%, 100% { transform: scale(0.82); opacity: 0.62; box-shadow: 0 0 3px rgba(74, 222, 128, 0.35); }
+  50%      { transform: scale(1.18); opacity: 1;    box-shadow: 0 0 13px rgba(74, 222, 128, 1), 0 0 22px rgba(74, 222, 128, 0.45); }
+}
 
 .status-text {
   font-size: 9.5px;
@@ -306,7 +311,76 @@ body {
   opacity: 0.55;
   margin-left: 1px;
 }
-.hud { transition: border-radius 0.26s ease, background 0.26s ease, box-shadow 0.26s ease; }
+/* 迷你胶囊里的状态灯：执行中保持绿色呼吸，外圈带轻微绿色呼吸光 */
+.hud.mini .status-dot { width: 8px; height: 8px; }
+.hud.mini.busy .status-dot { background: #4ade80; animation: breathe 1.7s ease-in-out infinite; }
+.hud.mini.busy {
+  border-color: rgba(74, 222, 128, 0.45);
+  animation: mini-breathe 1.7s ease-in-out infinite;
+}
+@keyframes mini-breathe {
+  0%, 100% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(74, 222, 128, 0.22), 0 0 8px rgba(74, 222, 128, 0.18); }
+  50%      { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(74, 222, 128, 0.55), 0 0 20px rgba(74, 222, 128, 0.5); }
+}
+.hud { transition: border-radius 0.26s ease, background 0.26s ease, box-shadow 0.26s ease, border-color 0.26s ease; }
+
+/* 悬浮窗内的执行器切换（与 设置 → 电脑控制 同一开关，避免找不到） */
+.cc-exec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  -webkit-app-region: no-drag;
+}
+.cc-exec-label {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.62);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+.cc-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cc-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.cc-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.24s cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 0.24s ease;
+}
+.cc-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.5, 1), background 0.2s ease;
+}
+.cc-switch input:checked + .cc-switch-track {
+  background: linear-gradient(100deg, #34d399, #4ade80);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.55);
+}
+.cc-switch input:checked + .cc-switch-track::after {
+  transform: translateX(14px);
+  background: #0c1210;
+}
+.cc-switch input:active + .cc-switch-track::after { width: 14px; }
+.cc-switch input:disabled + .cc-switch-track { opacity: 0.5; }
 </style>
 </head>
 <body>
@@ -335,6 +409,13 @@ body {
       <button class="cmd-btn" id="btn-send">执行</button>
       <button class="cmd-btn" id="btn-observe">观察</button>
     </div>
+    <div class="cc-exec-row" title="开启后使用内置 OpenSkydive 原生执行器（多轮截图+模型决策，会明显加快额度/Token 消耗）；关闭则用 Ella 内置键鼠执行器，不额外消耗额度">
+      <span class="cc-exec-label">OpenSkydive 原生执行器</span>
+      <label class="cc-switch">
+        <input type="checkbox" id="osd-switch" />
+        <span class="cc-switch-track"></span>
+      </label>
+    </div>
     <div class="hint-line"><b>Enter</b> 执行 · <b>观察</b> 抓一帧屏幕 · <b>点击预览图=点击屏幕</b> · <b>Esc</b> 紧急停止</div>
   </div>
 
@@ -352,6 +433,7 @@ body {
   const cmd = $('cmd'), btnSend = $('btn-send'), btnObserve = $('btn-observe');
   const btnStop = $('btn-stop'), btnClose = $('btn-close'), handle = $('handle');
   const hud = $('hud');
+  const osdSwitch = $('osd-switch');
 
   // ── 迷你态 / 空闲自动收起逻辑 ──
   // 不用它的时候（鼠标不在窗内、没在输入、没有任务在执行）平滑收起到屏幕右上角小胶囊；
@@ -364,10 +446,12 @@ body {
   function clearIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
   function scheduleCollapse(delay = 1800) {
     clearIdle();
-    if (mode === 'mini' || busy || hovered || inputFocused) return;
+    // 执行中（busy）也允许自动收起到右上角胶囊：胶囊里用绿色呼吸灯表示仍在操控，
+    // 鼠标移过去或点击胶囊可随时展开查看/停止。
+    if (mode === 'mini' || hovered || inputFocused) return;
     idleTimer = setTimeout(() => {
       idleTimer = null;
-      if (mode !== 'mini' && !busy && !hovered && !inputFocused && api && api.mini) api.mini();
+      if (mode !== 'mini' && !hovered && !inputFocused && api && api.mini) api.mini();
     }, delay);
   }
   function tryExpand() {
@@ -429,8 +513,13 @@ body {
     if (!s) return;
     // 任务执行中保持展开；任务结束回到空闲后自动收起到右上角
     const stateBusy = s.statusState === 'busy' || s.status === '执行中';
-    if (stateBusy) { busy = true; clearIdle(); }
-    else if (busy) { busy = false; scheduleCollapse(1600); }
+    hud.classList.toggle('busy', stateBusy);
+    if (stateBusy) {
+      // 执行中同样自动收起到右上角（绿色呼吸灯），不再一直展开占屏
+      if (!busy) { busy = true; scheduleCollapse(1100); }
+    } else if (busy) {
+      busy = false; scheduleCollapse(1500);
+    }
     const fallback = s.mode === 'fallback' || s.supported === false;
     if (fallback) {
       // Linux 降级模式：仍正常显示截图与点击控制，仅标注状态。
@@ -509,9 +598,47 @@ body {
   btnClose.addEventListener('click', () => { if (api) api.close(); });
   handle.addEventListener('click', () => hud.classList.toggle('collapsed'));
 
+  // ── 内置 OpenSkydive 执行器开关（与 设置 → 电脑控制 用同一个后端开关） ──
+  async function refreshExecutorSwitch() {
+    if (!osdSwitch) return;
+    try {
+      const resp = await fetch('/computer-control/status');
+      const r = await resp.json();
+      osdSwitch.checked = r && r.useOpenSkydive === true;
+    } catch (_) {}
+  }
+  osdSwitch?.addEventListener('change', async () => {
+    const want = osdSwitch.checked;
+    osdSwitch.disabled = true;
+    try {
+      const resp = await fetch('/settings/computer-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ useOpenSkydive: want }),
+      });
+      const data = await resp.json();
+      if (!data || data.ok !== true) throw new Error((data && data.error) || '保存失败');
+      const note = want
+        ? (data.serviceReady
+            ? '已开启 OpenSkydive 原生执行器（服务就绪，会加快额度消耗）'
+            : '已开启 OpenSkydive（服务启动中/未就绪，暂用内置键鼠，会加快额度消耗）')
+        : '已关闭：使用 Ella 内置键鼠执行器（本地执行，不额外消耗额度）';
+      actionEl.innerHTML = '<span class="k">▸</span> ' + escapeHtml(note);
+      if (api && api.ready) api.ready();
+    } catch (err) {
+      osdSwitch.checked = !want;
+      actionEl.innerHTML = '<span class="k">▸</span> ' + escapeHtml('切换失败：' + ((err && err.message) || err));
+    } finally {
+      osdSwitch.disabled = false;
+      try { osdSwitch.blur(); } catch (_) {}
+    }
+  });
+  refreshExecutorSwitch();
+  if (api && api.requestResize) setTimeout(() => api.requestResize(), 80);
+
   setStatus('', '等待连接');
   // 打开后若一直没人操作，几秒后自动收起为右上角小胶囊
-  scheduleCollapse(2800);
+  scheduleCollapse(2000);
 })();
 </script>
 </body>
