@@ -62,7 +62,7 @@ async function respondWithFallbackFrame(res) {
       mode: 'fallback',
       status: 'connected',
       statusState: 'connected',
-      text: 'Linux 降级键鼠模式截图',
+      text: '内置键鼠模式截图',
     })
   } else {
     jsonResponse(res, 200, {
@@ -190,26 +190,42 @@ export async function handleComputerControlRoutes(req, res, url) {
       .filter(t => t.serverId === serverId)
       .map(t => ({ name: t.remoteName, alias: t.name, description: t.description }))
     const supported = isPlatformSupported()
-    const status = (supported && serverStatus.connected) ? 'connected' : serverStatus.status
+    const nativeReady = supported && Boolean(serverStatus.connected)
+    // 没有 OpenSkydive MCP 时统一降级到 Ella 内置键鼠执行器（Windows/macOS/Linux 都可用），
+    // 不再让悬浮窗停在「未连接」。
+    if (!nativeReady) {
+      const probe = await captureBuiltinFrame()
+      safeUnlink(probe.file)
+      const payload = {
+        ok: true,
+        provider: 'Ella 内置键鼠',
+        serverId,
+        status: probe.ok ? 'connected' : 'fallback-error',
+        statusState: probe.ok ? 'connected' : 'error',
+        tools: [],
+        toolCount: 0,
+        activeTask: activeControllers.size > 0,
+        platform: process.platform,
+        supported: true,
+        mode: 'fallback',
+        linuxReady: probe.ok === true,
+      }
+      if (!probe.ok) payload.linuxError = probe.error || '内置执行器截图失败'
+      jsonResponse(res, 200, payload)
+      return true
+    }
     const payload = {
       ok: true,
       provider: PROVIDER_ID,
       serverId,
-      status,
-      statusState: status,
+      status: 'connected',
+      statusState: 'connected',
       tools,
       toolCount: tools.length,
       activeTask: activeControllers.size > 0,
       platform: process.platform,
       supported,
-      mode: supported ? 'native' : 'fallback',
-    }
-    if (!supported) {
-      // Linux：探测内置执行器截图链路是否可用，并清理探测产生的临时文件。
-      const probe = await captureBuiltinFrame()
-      safeUnlink(probe.file)
-      payload.linuxReady = probe.ok === true
-      if (!probe.ok) payload.linuxError = probe.error || '内置执行器截图失败'
+      mode: 'native',
     }
     jsonResponse(res, 200, payload)
     return true
@@ -223,11 +239,11 @@ export async function handleComputerControlRoutes(req, res, url) {
     } else {
       app = url.searchParams.get('app') || ''
     }
-    // 非 Windows/macOS 平台（Linux）：走内置执行器降级键鼠模式截图。
-    if (!isPlatformSupported()) {
+    const serverId = findServerId()
+    // 没有可用的 OpenSkydive MCP（未安装/未连接）：任何平台都直接走内置键鼠执行器截图。
+    if (!isPlatformSupported() || !getMcpServerStatus(serverId)?.connected) {
       return await respondWithFallbackFrame(res)
     }
-    const serverId = findServerId()
     const controller = new AbortController()
     const unregister = registerController(controller)
     const timer = setTimeout(() => controller.abort(), 180000)

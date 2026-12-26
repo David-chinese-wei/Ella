@@ -1819,14 +1819,101 @@ function callBackend(pathname, body, { timeoutMs = 45000 } = {}) {
   })
 }
 
+// ── 电脑控制悬浮窗：迷你态（贴屏幕右上角小胶囊）+ 展开态，带平滑过渡动画 ──
+let computerControlMini = false
+let computerControlExpandedBounds = null
+let computerControlAnim = null
+const CC_MINI_W = 148
+const CC_MINI_H = 40
+
+function ccWorkArea() {
+  try {
+    const { screen } = require('electron')
+    const display = computerControlWindow && !computerControlWindow.isDestroyed()
+      ? screen.getDisplayMatching(computerControlWindow.getBounds())
+      : screen.getDisplayMatching(screen.getCursorScreenPoint())
+    return display.workArea
+  } catch (_) {
+    return { x: 0, y: 0, width: 1280, height: 800 }
+  }
+}
+
+function ccMiniBounds() {
+  const area = ccWorkArea()
+  return {
+    x: Math.round(area.x + area.width - CC_MINI_W - 10),
+    y: Math.round(area.y + 10),
+    width: CC_MINI_W,
+    height: CC_MINI_H,
+  }
+}
+
+function ccAnimateBounds(target) {
+  if (!computerControlWindow || computerControlWindow.isDestroyed()) return
+  if (computerControlAnim) { clearInterval(computerControlAnim); computerControlAnim = null }
+  const from = computerControlWindow.getBounds()
+  const to = {
+    x: Math.round(target.x), y: Math.round(target.y),
+    width: Math.round(target.width), height: Math.round(target.height),
+  }
+  const duration = 300
+  const startedAt = Date.now()
+  try { computerControlWindow.setResizable(false) } catch (_) {}
+  computerControlAnim = setInterval(() => {
+    if (!computerControlWindow || computerControlWindow.isDestroyed()) {
+      clearInterval(computerControlAnim); computerControlAnim = null; return
+    }
+    const t = Math.min(1, (Date.now() - startedAt) / duration)
+    const k = 1 - Math.pow(1 - t, 3) // easeOutCubic
+    try {
+      computerControlWindow.setBounds({
+        x: Math.round(from.x + (to.x - from.x) * k),
+        y: Math.round(from.y + (to.y - from.y) * k),
+        width: Math.round(from.width + (to.width - from.width) * k),
+        height: Math.round(from.height + (to.height - from.height) * k),
+      })
+    } catch (_) {}
+    if (t >= 1) {
+      clearInterval(computerControlAnim)
+      computerControlAnim = null
+      try { computerControlWindow.setResizable(!computerControlMini) } catch (_) {}
+    }
+  }, 16)
+}
+
+function collapseComputerControl() {
+  if (!computerControlWindow || computerControlWindow.isDestroyed() || computerControlMini) return
+  computerControlExpandedBounds = computerControlWindow.getBounds()
+  computerControlMini = true
+  try { computerControlWindow.webContents.send('computer-control:mode', 'mini') } catch (_) {}
+  ccAnimateBounds(ccMiniBounds())
+}
+
+function expandComputerControl() {
+  if (!computerControlWindow || computerControlWindow.isDestroyed() || !computerControlMini) return
+  computerControlMini = false
+  try { computerControlWindow.webContents.send('computer-control:mode', 'expanded') } catch (_) {}
+  const saved = computerControlExpandedBounds
+  const target = saved && saved.width >= 240 && saved.height >= 120
+    ? saved
+    : (() => {
+        const area = ccWorkArea()
+        return { x: Math.round(area.x + area.width - 340), y: Math.round(area.y + 60), width: 320, height: 460 }
+      })()
+  ccAnimateBounds(target)
+}
+
 function createComputerControlWindow() {
   if (computerControlWindow && !computerControlWindow.isDestroyed()) {
+    if (computerControlMini) expandComputerControl()
     if (computerControlWindow.isMinimized()) computerControlWindow.restore()
     computerControlWindow.show()
     computerControlWindow.focus()
     sendComputerControlState({})
     return
   }
+  computerControlMini = false
+  computerControlExpandedBounds = null
 
   // 悬浮窗出现在主窗口右侧，留出边距
   let x = null
@@ -1874,7 +1961,18 @@ function createComputerControlWindow() {
     sendComputerControlState({})
   })
 
-  computerControlWindow.on('closed', () => { computerControlWindow = null })
+  // 展开态下记住用户拖动/缩放后的位置与尺寸，迷你化后再展开回到原处
+  const rememberExpandedBounds = () => {
+    if (!computerControlWindow || computerControlWindow.isDestroyed() || computerControlMini) return
+    try { computerControlExpandedBounds = computerControlWindow.getBounds() } catch (_) {}
+  }
+  computerControlWindow.on('move', rememberExpandedBounds)
+  computerControlWindow.on('resize', rememberExpandedBounds)
+  computerControlWindow.on('closed', () => {
+    if (computerControlAnim) { clearInterval(computerControlAnim); computerControlAnim = null }
+    computerControlMini = false
+    computerControlWindow = null
+  })
 }
 
 function createControlOverlayWindow() {
@@ -1995,7 +2093,7 @@ virtualCursorBridge.on('hide', () => hideVirtualCursorWindow(0))
 
 
 function autoResizeComputerControlWindow() {
-  if (!computerControlWindow || computerControlWindow.isDestroyed()) return
+  if (!computerControlWindow || computerControlWindow.isDestroyed() || computerControlMini) return
   computerControlWindow.webContents.executeJavaScript(`
     (() => {
       const h = document.getElementById('hud');
@@ -2003,10 +2101,13 @@ function autoResizeComputerControlWindow() {
       return { w: h.offsetWidth, h: h.offsetHeight };
     })()
   `).then((size) => {
-    if (!size || !computerControlWindow || computerControlWindow.isDestroyed()) return
+    if (!size || !computerControlWindow || computerControlWindow.isDestroyed() || computerControlMini) return
     computerControlWindow.setSize(Math.max(200, size.w), Math.max(90, size.h))
   }).catch(() => {})
 }
+
+ipcMain.on('computer-control:mini', () => collapseComputerControl())
+ipcMain.on('computer-control:expand', () => expandComputerControl())
 
 ipcMain.on('computer-control:ready', () => {
   sendComputerControlState({})
@@ -2017,6 +2118,8 @@ ipcMain.on('computer-control:ready', () => {
         status: r.status || '已连接',
         statusState: r.statusState || 'connected',
         provider: r.provider || computerControlState.provider,
+        mode: r.mode || '',
+        supported: r.supported !== false,
         tasks: Array.isArray(r.tasks) ? r.tasks : computerControlState.tasks,
       })
     } else {
@@ -2047,7 +2150,7 @@ ipcMain.on('computer-control:observe', async () => {
     statusState: 'connected',
     status: r.backend === 'builtin' ? '已连接（内置执行器）' : '已连接',
   })
-  sendComputerControlLog(r.backend === 'builtin' ? '屏幕已更新（Linux 内置执行器）' : '屏幕已更新')
+  sendComputerControlLog(r.backend === 'builtin' ? '屏幕已更新（内置执行器）' : '屏幕已更新')
 })
 
 ipcMain.on('computer-control:action', async (_e, payload = {}) => {

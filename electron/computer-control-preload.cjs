@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('ellaComputerControl', {
   close: () => ipcRenderer.send('computer-control:close'),
   // 请求按内容重新调整窗口尺寸
   requestResize: () => ipcRenderer.send('computer-control:request-resize'),
+  // 迷你化到屏幕右上角 / 从迷你态展开
+  mini: () => ipcRenderer.send('computer-control:mini'),
+  expand: () => ipcRenderer.send('computer-control:expand'),
 
   // 主进程 → 渲染进程
   onState: (handler) => {
@@ -24,5 +27,8 @@ contextBridge.exposeInMainWorld('ellaComputerControl', {
   },
   onLog: (handler) => {
     ipcRenderer.on('computer-control:log', (_e, line) => handler(line))
+  },
+  onMode: (handler) => {
+    ipcRenderer.on('computer-control:mode', (_e, mode) => handler(mode))
   },
 })

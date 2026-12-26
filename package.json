@@ -1,7 +1,7 @@
 {
   "name": "ella",
   "productName": "Ella",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Ella — 由点星科技开发的桌面 AI Agent（开源版，不内置任何 API Key）",
   "type": "module",
   "main": "electron/main.cjs",
@@ -119,6 +119,7 @@
     "@larksuiteoapi/node-sdk": "^1.68.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "better-sqlite3": "12.8.0",
+    "chrome-devtools-mcp": "1.6.0",
     "d3": "^7.9.0",
     "electron-updater": "^6.3.9",
     "node-forge": "^1.4.0",
@@ -132,10 +133,9 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.4",
-    "electron": "33.4.11",
-    "electron-builder": "^25.1.8",
     "@playwright/mcp": "0.0.78",
-    "chrome-devtools-mcp": "1.6.0"
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8"
   },
   "build": {
     "appId": "com.dianxing.ella",
