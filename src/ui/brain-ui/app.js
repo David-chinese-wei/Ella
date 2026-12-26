@@ -2078,26 +2078,8 @@ function extractNids(memList) {
     .filter(Boolean);
 }
 
-let _ellaToastEl = null;
-let _ellaToastTimer = null;
-function showEllaTransientToast(text) {
-  if (!text) return;
-  try {
-    if (!_ellaToastEl || !_ellaToastEl.isConnected) {
-      _ellaToastEl = document.createElement("div");
-      _ellaToastEl.className = "ella-transient-toast";
-      document.body.appendChild(_ellaToastEl);
-    }
-    _ellaToastEl.textContent = String(text);
-    // 强制回流以便重复触发时重新播放进场动画
-    void _ellaToastEl.offsetWidth;
-    _ellaToastEl.classList.add("show");
-    if (_ellaToastTimer) clearTimeout(_ellaToastTimer);
-    _ellaToastTimer = setTimeout(() => {
-      if (_ellaToastEl) _ellaToastEl.classList.remove("show");
-    }, 2000);
-  } catch (_) {}
-}
+// 已停用：用户要求彻底移除顶部灰底「消息提示」浮层（transient_hint / 回执等都不再弹出）。
+function showEllaTransientToast(_text) {}
 
 // ── 文件卡片：打开本地文件（优先 Electron 原生，其次后端 /open-local-file）──
 async function openLocalFileFromCard(filePath) {

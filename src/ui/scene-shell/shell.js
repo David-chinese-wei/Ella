@@ -24,7 +24,11 @@ export class Shell {
 
   // ── 公开入口:投影一份新 scene ───────────────────────────────────────
   applyScene(scene) {
-    const next = orderSurfaces(scene && scene.surfaces ? scene.surfaces : [])
+    // 不再渲染 kind=text 的灰色提示卡片：它们是 Agent 通过 ui_set 生成的说明卡，
+    // 不会自动消失、遮住聊天区，用户要求彻底去掉。
+    const surfaces = (scene && Array.isArray(scene.surfaces) ? scene.surfaces : [])
+      .filter(s => !s || s.kind !== 'text')
+    const next = orderSurfaces(surfaces)
     const prevById = this.els
     const nextById = new Map(next.map(s => [s.id, s]))
 

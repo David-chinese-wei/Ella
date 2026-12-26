@@ -66,20 +66,31 @@ body.music-mode .music-color-backdrop {
 /* 取色默认关闭：关闭时 JS 给层加 hidden，这里保证彻底不渲染 */
 .music-color-backdrop[hidden] { display: none !important; opacity: 0 !important; }
 
-/* 右栏（#panel-l2）在模块较多 / 音乐面板展开时整体可滚动，
-   避免底部卡片被 fixed 下边界裁掉且无法滚动。 */
+/* 右栏在模块较多 / 音乐面板打开时可滚动：滚动交给内部 dashboard，
+   #panel-l2 本身保持原来的透明轨道（零内边距），避免卡片位置偏移看起来「出格」。 */
 #panel-l2 {
-  overflow-x: hidden !important;
-  overflow-y: auto !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+#panel-l2 > .l2-dashboard {
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px 6px 18px !important;
+  min-height: 0;
+  padding: 2px 4px 14px;
+  margin: 0 -4px;
   scrollbar-width: thin;
 }
-#panel-l2::-webkit-scrollbar { width: 6px; }
-#panel-l2::-webkit-scrollbar-thumb {
-  background: rgba(127, 140, 160, 0.35);
+#panel-l2 > .l2-dashboard::-webkit-scrollbar { width: 5px; }
+#panel-l2 > .l2-dashboard::-webkit-scrollbar-thumb {
+  background: rgba(127, 140, 160, 0.32);
   border-radius: 3px;
 }
+
+/* 音乐面板歌词常驻显示（不再藏进展开按钮） */
+.music-panel .music-lyrics-pane { max-height: 104px; }
+.music-panel .music-lyrics-scroll { display: block; padding: 4px 0; }
+.music-panel .music-lyrics-scroll .lrc-line { padding: 1px 4px; line-height: 1.75; font-size: 12px; }
 
 .mcb-blob {
   position: absolute;

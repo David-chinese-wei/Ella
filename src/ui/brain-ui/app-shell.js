@@ -1258,7 +1258,7 @@ const createSettingsModal = () => `
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">正式版本</span>
               <span class="settings-config-info about-version-row">
-                <span class="about-version-num" id="settings-current-version">1.0.1</span>
+                <span class="about-version-num" id="settings-current-version">1.0.2</span>
                 <button class="about-update-pill" id="settings-check-update-btn" type="button">检查更新</button>
                 <button class="about-update-pill primary hidden" id="settings-download-update-btn" type="button">前往下载</button>
                 <button class="about-update-pill hidden" id="settings-ignore-update-btn" type="button">忽略</button>
@@ -1442,19 +1442,11 @@ const createMusicPanel = () => `
       </div>
     </div>
   </div>
-  <!-- 展开区：歌词 + 完整控制条（点击卡片头部或展开按钮切换） -->
-  <div class="music-expand" id="music-expand" hidden>
-    <div class="music-lyrics-pane" id="music-lyrics-pane">
-      <div class="music-lyrics-scroll" id="music-lyrics-scroll"></div>
-      <div class="music-no-lyrics" id="music-no-lyrics" hidden>— 无歌词 —</div>
-    </div>
-    <div class="music-controls-row">
-      <button class="music-ctrl" id="music-lyric-prev" type="button" title="上一句">↶</button>
-      <button class="music-ctrl" id="music-lyric-next" type="button" title="下一句">↷</button>
-      <input class="music-vol" id="music-vol" type="range" min="0" max="1" step="0.01" value="0.8" title="音量">
-    </div>
+  <!-- 歌词区常驻显示：同步歌词逐句高亮，不再藏进「展开」按钮 -->
+  <div class="music-lyrics-pane" id="music-lyrics-pane">
+    <div class="music-lyrics-scroll" id="music-lyrics-scroll"></div>
+    <div class="music-no-lyrics" id="music-no-lyrics" hidden>— 无歌词 —</div>
   </div>
-  <button class="music-expand-toggle" id="music-expand-toggle" type="button" title="展开/收起">展开 ▾</button>
   <audio id="music-audio" preload="auto"></audio>
 </section>
 `;

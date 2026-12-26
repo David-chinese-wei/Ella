@@ -49,6 +49,7 @@ Video URL rules, important because violations can cause a blank player:
   - Recommended: use search first to find and confirm the video, then call media_mode. Prefer official channels and high-view public videos.
 Pressing V only pauses and collapses the panel while preserving content; close/hide actions actually destroy the video.
 Music mode rules:
+  - To just open the music panel (e.g. the user says "打开音乐面板"), call media_mode with mode=music, action=show and NO src: the panel automatically shows what the computer is currently playing (title/artist/cover/synced lyrics/progress) via the system media session. In that case do NOT claim the local library is empty, do NOT ask the user to pick a song, and reply with at most one short sentence or nothing.
   - src should be a local absolute file path with file:// prefix, or a direct HTTP audio URL. Confirm the file exists before playing.
   - lrc is optional LRC-format lyric text, such as [mm:ss.xx]lyric line.
   - When playing music, no chat reply is needed; call the tool directly.

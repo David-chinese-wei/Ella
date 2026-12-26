@@ -719,6 +719,12 @@ export function initMediaModes() {
     } else if (systemTrackActive) {
       // 系统会话消失：退出接管，回退到本地曲库状态，不空白卡死。
       clearSystemTrack();
+    } else if (musicMetaTitle && /正在读取本机正在播放/.test(musicMetaTitle.textContent || "")) {
+      // 面板打开但本机没有可读的媒体会话（没在放歌 / 播放器未注册 SMTC）
+      musicMetaTitle.textContent = "未检测到正在播放的音乐";
+      if (musicMetaArtist) musicMetaArtist.textContent = "在任意播放器播放后会自动显示";
+      if (musicLyricsScroll) musicLyricsScroll.innerHTML = "";
+      if (musicNoLyrics) musicNoLyrics.hidden = true;
     }
   }
 
@@ -887,6 +893,24 @@ export function initMediaModes() {
     if (autoplay) setMusicPlaying(true);
   }
 
+  // 面板被打开但没带本地曲目时：先占位「正在读取本机正在播放…」，
+  // 等系统会话（SMTC）轮询接管；不要在本地起一个空 <audio> 抢播放。
+  function showSystemPlaceholder() {
+    playlist = [];
+    playlistIdx = 0;
+    lastTrack = { title: "", artist: "", album: "", cover: "", lrc: "" };
+    if (musicMetaTitle) musicMetaTitle.textContent = "正在读取本机正在播放…";
+    if (musicMetaArtist) musicMetaArtist.textContent = "";
+    if (musicCoverTitle) musicCoverTitle.textContent = "♪";
+    if (musicCoverArtist) musicCoverArtist.textContent = "";
+    if (musicTimeCur) musicTimeCur.textContent = "0:00";
+    if (musicTimeTotal) musicTimeTotal.textContent = "0:00";
+    if (musicSeek) { musicSeek.value = "0"; musicSeek.max = "100"; }
+    if (musicLyricsScroll) musicLyricsScroll.innerHTML = "";
+    if (musicNoLyrics) musicNoLyrics.hidden = true;
+    if (musicCoverEl) { musicCoverEl.style.backgroundImage = ""; musicCoverEl.style.background = ""; }
+  }
+
   function showMusic({
     src = "", title = "", artist = "", lrc = "", cover = "",
     autoplay = true, playlist: pl = null,
@@ -896,8 +920,12 @@ export function initMediaModes() {
     setMusicPanelVisible(true);
     if (pl && pl.length) {
       playlist = pl;
-    } else {
+    } else if (src || title) {
       playlist = [{ src, title, artist, lrc, cover }];
+    } else {
+      // 空调用（例如语音/文字「打开音乐面板」）：直接交给系统会话轮询
+      showSystemPlaceholder();
+      return;
     }
     playlistIdx = 0;
     loadTrack(0, autoplay);
