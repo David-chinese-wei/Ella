@@ -75,8 +75,33 @@
   .panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .pane { flex: 1; min-height: 0; display: none; }
   .pane.active { display: flex; }
-  #pane-files { flex-direction: row; }
-  .preview { flex: 1; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+  #pane-files { flex-direction: row; --tree-w: 318px; }
+  .preview { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  /* 预览区 / 文件树 之间的可拖动分隔线 */
+  .pane-splitter {
+    flex: 0 0 7px; width: 7px; cursor: col-resize; position: relative; z-index: 4;
+    background: transparent; touch-action: none;
+  }
+  .pane-splitter::after {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
+    transform: translateX(-50%); background: var(--border);
+    transition: width .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .pane-splitter:hover::after, .pane-splitter.dragging::after {
+    width: 2px; background: var(--accent, #a855f7);
+    box-shadow: 0 0 10px rgba(168, 85, 247, .55);
+  }
+  .pane-splitter::before {
+    content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 36px;
+    transform: translate(-50%, -50%) scaleY(.55); border-radius: 999px;
+    background: var(--accent, #a855f7); opacity: 0;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  .pane-splitter:hover::before, .pane-splitter.dragging::before {
+    opacity: .85; transform: translate(-50%, -50%) scaleY(1);
+  }
+  .pane-splitter.dragging::after { transition: none; }
+  body.resizing-pane, body.resizing-pane * { cursor: col-resize !important; user-select: none !important; }
   .preview-head {
     height: 36px; flex: 0 0 36px; display: flex; align-items: center; gap: 8px;
     padding: 0 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; overflow: hidden;
@@ -99,7 +124,7 @@
     width: 52px; height: 52px; display: grid; place-items: center; border-radius: 13px;
     border: 1px solid var(--border); background: var(--panel); font-size: 24px;
   }
-  .tree { width: 318px; flex: 0 0 318px; display: flex; flex-direction: column; background: var(--panel2); }
+  .tree { flex: 0 0 var(--tree-w, 318px); width: var(--tree-w, 318px); min-width: 180px; max-width: 72%; display: flex; flex-direction: column; background: var(--panel2); }
   .tree-head {
     height: 36px; flex: 0 0 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
     border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
@@ -212,6 +237,7 @@
         <div class="empty-preview"><div class="glyph">📄</div><div>从文件树中选择文件即可在此处预览</div></div>
       </div>
     </div>
+    <div class="pane-splitter" id="pane-splitter" role="separator" aria-orientation="vertical" aria-label="拖动调节预览区与文件树宽度" title="拖动调节左右宽度（双击复位）"></div>
     <div class="tree">
       <div class="tree-head"><span class="cwd" id="tree-cwd">workspace</span><button class="btn icon" id="tree-refresh" title="刷新">↻</button><button class="btn icon" id="tree-up" title="上级目录">↑</button></div>
       <div class="tree-list" id="tree-list"></div>
@@ -268,6 +294,59 @@
   const MARKDOWN_RE = /\.(md|markdown|mdown|mkd|mdx)$/i
   let currentFile = null, activeView = 'rendered', scale = 1, panX = 0, panY = 0
   let treeDir = ''
+
+  // ── 预览区 / 文件树 分栏拖拽（鼠标停在中间线可左右拖动，双击复位，宽度记忆） ──
+  const paneFiles = document.getElementById('pane-files')
+  const paneSplitter = document.getElementById('pane-splitter')
+  const treeBox = paneFiles ? paneFiles.querySelector('.tree') : null
+  const TREE_MIN = 180, PREVIEW_MIN = 220, TREE_DEFAULT = 318
+  const TREE_STORAGE_KEY = 'ella.filePanel.treeWidth'
+  function clampTreeWidth(w) {
+    const total = paneFiles ? paneFiles.getBoundingClientRect().width : 0
+    const max = Math.max(TREE_MIN, total - PREVIEW_MIN)
+    return Math.round(Math.min(max, Math.max(TREE_MIN, w)))
+  }
+  function applyTreeWidth(w, persist = true) {
+    if (!paneFiles) return
+    const clamped = clampTreeWidth(w)
+    paneFiles.style.setProperty('--tree-w', clamped + 'px')
+    if (persist) { try { localStorage.setItem(TREE_STORAGE_KEY, String(clamped)) } catch (_) {} }
+  }
+  (function initPaneSplitter() {
+    if (!paneFiles || !paneSplitter) return
+    let saved = TREE_DEFAULT
+    try { const v = Number(localStorage.getItem(TREE_STORAGE_KEY)); if (Number.isFinite(v) && v > 0) saved = v } catch (_) {}
+    applyTreeWidth(saved, false)
+    let dragging = false, startX = 0, startW = TREE_DEFAULT
+    const onMove = (e) => {
+      if (!dragging) return
+      applyTreeWidth(startW - (e.clientX - startX))
+    }
+    const onUp = (e) => {
+      if (!dragging) return
+      dragging = false
+      paneSplitter.classList.remove('dragging')
+      document.body.classList.remove('resizing-pane')
+      try { paneSplitter.releasePointerCapture?.(e.pointerId) } catch (_) {}
+    }
+    paneSplitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return
+      dragging = true
+      startX = e.clientX
+      startW = treeBox ? treeBox.getBoundingClientRect().width : saved
+      paneSplitter.classList.add('dragging')
+      document.body.classList.add('resizing-pane')
+      try { paneSplitter.setPointerCapture?.(e.pointerId) } catch (_) {}
+      e.preventDefault()
+    })
+    paneSplitter.addEventListener('pointermove', onMove)
+    paneSplitter.addEventListener('pointerup', onUp)
+    paneSplitter.addEventListener('pointercancel', onUp)
+    paneSplitter.addEventListener('dblclick', () => applyTreeWidth(TREE_DEFAULT))
+    window.addEventListener('resize', () => {
+      if (treeBox) applyTreeWidth(treeBox.getBoundingClientRect().width, false)
+    })
+  })()
 
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }
   function formatSize(n) { if (n < 1024) return n+' B'; if (n < 1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(2)+' MB' }
