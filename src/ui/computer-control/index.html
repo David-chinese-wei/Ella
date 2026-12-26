@@ -324,63 +324,83 @@ body {
 }
 .hud { transition: border-radius 0.26s ease, background 0.26s ease, box-shadow 0.26s ease, border-color 0.26s ease; }
 
-/* 悬浮窗内的执行器切换（与 设置 → 电脑控制 同一开关，避免找不到） */
+/* 悬浮窗内的执行器开关：整行大胶囊，开启/关闭状态一眼可见 */
 .cc-exec-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.07);
   -webkit-app-region: no-drag;
 }
+.cc-exec-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease, color 0.24s ease;
+  -webkit-app-region: no-drag;
+}
+.cc-exec-toggle:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.cc-exec-toggle:focus-visible {
+  outline: 2px solid rgba(110, 231, 183, 0.8);
+  outline-offset: 2px;
+}
+.cc-exec-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+  transition: background 0.24s ease, box-shadow 0.24s ease;
+}
 .cc-exec-label {
-  font-size: 9.5px;
-  color: rgba(255, 255, 255, 0.62);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.72);
   letter-spacing: 0.3px;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.cc-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
+.cc-exec-badge {
   flex-shrink: 0;
-}
-.cc-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
-.cc-switch-track {
-  position: relative;
-  display: inline-block;
-  width: 30px;
-  height: 16px;
+  min-width: 44px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  transition: background 0.24s cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 0.24s ease;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-align: center;
+  transition: background 0.24s ease, color 0.24s ease, box-shadow 0.24s ease;
 }
-.cc-switch-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.5, 1), background 0.2s ease;
+.cc-exec-toggle.on {
+  border-color: rgba(74, 222, 128, 0.6);
+  background: linear-gradient(100deg, rgba(52, 211, 153, 0.28), rgba(74, 222, 128, 0.1));
+  box-shadow: 0 0 18px rgba(74, 222, 128, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
-.cc-switch input:checked + .cc-switch-track {
+.cc-exec-toggle.on .cc-exec-dot {
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.9);
+}
+.cc-exec-toggle.on .cc-exec-label { color: rgba(255, 255, 255, 0.92); }
+.cc-exec-toggle.on .cc-exec-badge {
   background: linear-gradient(100deg, #34d399, #4ade80);
-  box-shadow: 0 0 10px rgba(74, 222, 128, 0.55);
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.45);
+  color: #062015;
 }
-.cc-switch input:checked + .cc-switch-track::after {
-  transform: translateX(14px);
-  background: #0c1210;
-}
-.cc-switch input:active + .cc-switch-track::after { width: 14px; }
-.cc-switch input:disabled + .cc-switch-track { opacity: 0.5; }
+.cc-exec-toggle:disabled { cursor: wait; opacity: 0.65; }
 </style>
 </head>
 <body>
@@ -409,12 +429,12 @@ body {
       <button class="cmd-btn" id="btn-send">执行</button>
       <button class="cmd-btn" id="btn-observe">观察</button>
     </div>
-    <div class="cc-exec-row" title="开启后使用内置 OpenSkydive 原生执行器（多轮截图+模型决策，会明显加快额度/Token 消耗）；关闭则用 Ella 内置键鼠执行器，不额外消耗额度">
-      <span class="cc-exec-label">OpenSkydive 原生执行器</span>
-      <label class="cc-switch">
-        <input type="checkbox" id="osd-switch" />
-        <span class="cc-switch-track"></span>
-      </label>
+    <div class="cc-exec-row">
+      <button type="button" class="cc-exec-toggle" id="osd-toggle-btn" aria-pressed="false" title="开启后使用内置 OpenSkydive 原生执行器（多轮截图+模型决策，会明显加快额度/Token 消耗）；关闭则用 Ella 内置键鼠执行器，不额外消耗额度">
+        <span class="cc-exec-dot" aria-hidden="true"></span>
+        <span class="cc-exec-label">OpenSkydive 原生执行器</span>
+        <span class="cc-exec-badge" id="osd-toggle-state">关闭</span>
+      </button>
     </div>
     <div class="hint-line"><b>Enter</b> 执行 · <b>观察</b> 抓一帧屏幕 · <b>点击预览图=点击屏幕</b> · <b>Esc</b> 紧急停止</div>
   </div>
@@ -433,7 +453,8 @@ body {
   const cmd = $('cmd'), btnSend = $('btn-send'), btnObserve = $('btn-observe');
   const btnStop = $('btn-stop'), btnClose = $('btn-close'), handle = $('handle');
   const hud = $('hud');
-  const osdSwitch = $('osd-switch');
+  const osdToggleBtn = $('osd-toggle-btn');
+  const osdToggleState = $('osd-toggle-state');
 
   // ── 迷你态 / 空闲自动收起逻辑 ──
   // 不用它的时候（鼠标不在窗内、没在输入、没有任务在执行）平滑收起到屏幕右上角小胶囊；
@@ -599,17 +620,29 @@ body {
   handle.addEventListener('click', () => hud.classList.toggle('collapsed'));
 
   // ── 内置 OpenSkydive 执行器开关（与 设置 → 电脑控制 用同一个后端开关） ──
+  let osdEnabled = false;
+  let osdSaving = false;
+  function applyExecutorSwitch(enabled) {
+    osdEnabled = enabled === true;
+    if (!osdToggleBtn || !osdToggleState) return;
+    osdToggleBtn.classList.toggle('on', osdEnabled);
+    osdToggleBtn.setAttribute('aria-pressed', osdEnabled ? 'true' : 'false');
+    osdToggleState.textContent = osdEnabled ? '开启' : '关闭';
+  }
   async function refreshExecutorSwitch() {
-    if (!osdSwitch) return;
+    if (!osdToggleBtn) return;
     try {
       const resp = await fetch('/computer-control/status');
       const r = await resp.json();
-      osdSwitch.checked = r && r.useOpenSkydive === true;
+      if (!osdSaving) applyExecutorSwitch(r && r.useOpenSkydive === true);
     } catch (_) {}
   }
-  osdSwitch?.addEventListener('change', async () => {
-    const want = osdSwitch.checked;
-    osdSwitch.disabled = true;
+  osdToggleBtn?.addEventListener('click', async () => {
+    if (osdSaving) return;
+    const want = !osdEnabled;
+    osdSaving = true;
+    osdToggleBtn.disabled = true;
+    osdToggleState.textContent = want ? '开启中' : '关闭中';
     try {
       const resp = await fetch('/settings/computer-control', {
         method: 'POST',
@@ -618,6 +651,7 @@ body {
       });
       const data = await resp.json();
       if (!data || data.ok !== true) throw new Error((data && data.error) || '保存失败');
+      applyExecutorSwitch(want);
       const note = want
         ? (data.serviceReady
             ? '已开启 OpenSkydive 原生执行器（服务就绪，会加快额度消耗）'
@@ -626,11 +660,13 @@ body {
       actionEl.innerHTML = '<span class="k">▸</span> ' + escapeHtml(note);
       if (api && api.ready) api.ready();
     } catch (err) {
-      osdSwitch.checked = !want;
+      applyExecutorSwitch(osdEnabled);
       actionEl.innerHTML = '<span class="k">▸</span> ' + escapeHtml('切换失败：' + ((err && err.message) || err));
     } finally {
-      osdSwitch.disabled = false;
-      try { osdSwitch.blur(); } catch (_) {}
+      osdSaving = false;
+      osdToggleBtn.disabled = false;
+      osdToggleState.textContent = osdEnabled ? '开启' : '关闭';
+      try { osdToggleBtn.blur(); } catch (_) {}
     }
   });
   refreshExecutorSwitch();

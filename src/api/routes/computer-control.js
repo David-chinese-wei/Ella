@@ -12,6 +12,7 @@ import { executeMcpToolRaw, getMcpServerStatus, listMcpTools } from '../../mcp/c
 import { execComputerControl } from '../../fusion/computer-executor.js'
 import { pushMessage } from '../../inbound-message.js'
 import { hideAllVirtualCursors } from '../../virtual-cursor.js'
+import { computerControlActivity } from '../../computer-control-state.js'
 import { jsonResponse, readJsonBody } from '../utils.js'
 import {
   isOpenSkydiveEnabled,
@@ -41,7 +42,7 @@ function parseExecutorResult(raw) {
 // 降级模式（Linux）：用内置执行器截屏并读成 base64。
 async function captureBuiltinFrame() {
   try {
-    const raw = await execComputerControl({ action: 'screenshot' }, {})
+    const raw = await execComputerControl({ action: 'screenshot' }, { suppressOverlay: true })
     const info = parseExecutorResult(raw)
     if (!info?.ok || !info.file) return { ok: false, error: info?.error || '内置执行器截图失败' }
     const frame = fs.readFileSync(info.file).toString('base64')
@@ -188,6 +189,12 @@ function textSummary(payload) {
 export async function handleComputerControlRoutes(req, res, url) {
   const path = url.pathname
   if (!path.startsWith('/computer-control/')) return false
+
+  // ---- activity（轻量轮询，不截图）：供主进程决定是否显示电脑控制覆盖层 ----
+  if (path === '/computer-control/activity' && req.method === 'GET') {
+    jsonResponse(res, 200, { ok: true, ...computerControlActivity() })
+    return true
+  }
 
   // ---- status ----
   if (path === '/computer-control/status' && req.method === 'GET') {

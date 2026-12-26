@@ -110,6 +110,7 @@ export function initChat({
   const renderedMessageIds = new Set();
   const pendingClientMessages = new Map();
   let currentToolGroup = null;  // 当前轮的工具调用折叠组（下一条聊天消息出现前归并到这里）
+  const pendingToolCalls = [];  // 已开始执行（tool_executing）但还没返回结果（tool_call）的占位行
   let fileCardOpenHandler = null;  // { openFile } 由 initChat 外部注入（走 Electron shell.openPath，优先）
   let fileCardToastHandler = null;
   let currentThinking = null;   // 当前轮思考折叠区（.msg-thinking），与正文气泡严格分离
@@ -1723,10 +1724,18 @@ export function initChat({
   // ── 思考过程区（.msg-thinking）────────────────────────────────────
   // 与正文气泡（liveEl）严格分离：独立的 .msg 块，位于正文气泡之前。
   // 正常 Agent 对话流：思考过程默认展开、流式追加时实时可见，点标题可手动折叠。
-  function startNewChatRound() {
+  function beginNewTurn() {
+    // 定稿上一轮思考后必须解除引用：ensureThinkingCard 会复用仍在 DOM 中的旧卡片，
+    // 不置空会把新一轮思考继续追加到上一轮的气泡里。
     finalizeThinking();
+    currentThinking = null;
+    settlePendingToolCalls();
     currentToolGroup = null;
     currentFileCardPaths.clear();
+  }
+
+  function startNewChatRound() {
+    beginNewTurn();
   }
 
   function ensureThinkingCard() {
@@ -2174,16 +2183,7 @@ export function initChat({
     if (typeof handlers.toast === "function") fileCardToastHandler = handlers.toast;
   }
 
-  function addToolCall(data = {}) {
-    if (!chatMessages) return null;
-    const name = data?.name || "";
-    const args = data?.args || {};
-    const resultStr = data?.result == null ? "" : String(data.result);
-    const failure = data?.ok === false
-      || (data?.ok !== true && /^(错误|失败|异常)[：:]|^(Error|ERROR)\b/.test(resultStr.trim()));
-
-    const normalizedName = normalizeToolKey(name);
-    const category = toolCategoryOf(normalizedName);
+  function ensureToolGroup(category, name, args, normalizedName) {
     if (!currentToolGroup || currentToolGroup.group.parentElement !== chatMessages
       || currentToolGroup.category !== category) {
       // 工具调用之间出现的思考内容归到当前轮的主思考区
@@ -2224,20 +2224,21 @@ export function initChat({
       });
       // 先挂到消息列表末尾，后续同轮工具行再归并进来（下一条聊天消息之前）
       chatMessages.appendChild(group);
-      currentToolGroup = { group, title, count: 0, failed: 0, category, names: new Set() };
+      currentToolGroup = {
+        group, title, count: 0, failed: 0, category, names: new Set(),
+        firstName: name, firstArgs: args,
+      };
     }
+    return currentToolGroup;
+  }
 
-    const shouldScrollToBottom = isNearChatBottom();
-    const state = currentToolGroup;
-    state.count += 1;
-    state.names.add(normalizedName || name);
-    if (failure) state.failed += 1;
-    let groupLabel = category === "shell"
+  function refreshToolGroupHeading(state) {
+    let groupLabel = state.category === "shell"
       ? (isChineseUi() ? "运行命令" : "Run commands")
       : (isChineseUi() ? "工具调用" : "Tool calls");
-    if (category !== "shell" && state.count === 1) {
+    if (state.category !== "shell" && state.count === 1) {
       try {
-        let zh = state.names.size === 1 ? friendlyToolName(name, args) : "";
+        let zh = state.names.size === 1 ? friendlyToolName(state.firstName, state.firstArgs) : "";
         if (zh && zh.includes(".")) zh = translateUiText(zh);
         if (zh && zh !== t("tool.generic")) groupLabel = zh;
       } catch {}
@@ -2245,9 +2246,19 @@ export function initChat({
     state.title.textContent = state.category !== "shell" && state.names.size === 1 && state.count === 1
       ? groupLabel
       : `${groupLabel} · ${state.count}${state.failed ? ` · ${state.failed} 个失败` : ""}`;
+  }
 
+  function registerToolCall(state, name, args, normalizedName, failure) {
+    state.count += 1;
+    state.names.add(normalizedName || name);
+    if (failure) state.failed += 1;
+    refreshToolGroupHeading(state);
+  }
+
+  function createToolRow(name, args, resultStr, failure, pending = false) {
+    const normalizedName = normalizeToolKey(name);
     const row = document.createElement("div");
-    row.className = "msg-tool";
+    row.className = pending ? "msg-tool running" : "msg-tool";
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "msg-tool-head";
@@ -2270,8 +2281,10 @@ export function initChat({
     nameSpan.title = `${friendlyToolName(name, args)}${name ? ` (${name})` : ""}`;
     const argsText = compactArrowArg(args, 120);
     const statusSpan = document.createElement("span");
-    statusSpan.className = `msg-tool-status ${failure ? "failed" : "success"}`;
-    statusSpan.textContent = failure ? "✗" : "✓";
+    statusSpan.className = pending
+      ? "msg-tool-status running"
+      : `msg-tool-status ${failure ? "failed" : "success"}`;
+    statusSpan.textContent = pending ? "…" : (failure ? "✗" : "✓");
     const chevron = document.createElement("span");
     chevron.className = "msg-tool-chevron";
     chevron.textContent = "▸";
@@ -2290,42 +2303,120 @@ export function initChat({
 
     const detail = document.createElement("div");
     detail.className = "msg-tool-detail collapsed";
-    const addLine = (label, text) => {
-      const line = document.createElement("div");
-      line.className = "msg-tool-detail-line";
-      const labelEl = document.createElement("span");
-      labelEl.className = "msg-tool-detail-label";
-      labelEl.setAttribute("data-i18n-ignore", "");
-      labelEl.textContent = label;
-      const body = document.createElement("pre");
-      body.className = "msg-tool-detail-text";
-      body.textContent = text;
-      line.appendChild(labelEl);
-      line.appendChild(body);
-      detail.appendChild(line);
-    };
-    if (argsText) addLine("参数", argsText);
-    let detailText = "";
-    try { detailText = formatToolDetail(name, args, resultStr); } catch {}
-    if (!detailText && resultStr.trim()) detailText = compactArrowArg(resultStr, 600);
-    if (failure && !resultStr.trim()) detailText = "（无返回内容）";
-    if (detailText) addLine("结果", detailText);
-    const hasDetail = detail.childElementCount > 0;
-    if (hasDetail) {
-      openBtn.addEventListener("click", () => {
-        const open = row.classList.toggle("expanded");
-        openBtn.setAttribute("aria-expanded", open ? "true" : "false");
-        detail.classList.toggle("collapsed", !open);
-        chevron.textContent = open ? "▾" : "▸";
-      });
-    } else {
+    if (pending) {
       openBtn.classList.add("no-detail");
       chevron.remove();
+    } else {
+      const addLine = (label, text) => {
+        const line = document.createElement("div");
+        line.className = "msg-tool-detail-line";
+        const labelEl = document.createElement("span");
+        labelEl.className = "msg-tool-detail-label";
+        labelEl.setAttribute("data-i18n-ignore", "");
+        labelEl.textContent = label;
+        const body = document.createElement("pre");
+        body.className = "msg-tool-detail-text";
+        body.textContent = text;
+        line.appendChild(labelEl);
+        line.appendChild(body);
+        detail.appendChild(line);
+      };
+      if (argsText) addLine("参数", argsText);
+      let detailText = "";
+      try { detailText = formatToolDetail(name, args, resultStr); } catch {}
+      if (!detailText && resultStr.trim()) detailText = compactArrowArg(resultStr, 600);
+      if (failure && !resultStr.trim()) detailText = "（无返回内容）";
+      if (detailText) addLine("结果", detailText);
+      const hasDetail = detail.childElementCount > 0;
+      if (hasDetail) {
+        openBtn.addEventListener("click", () => {
+          const open = row.classList.toggle("expanded");
+          openBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          detail.classList.toggle("collapsed", !open);
+          chevron.textContent = open ? "▾" : "▸";
+        });
+      } else {
+        openBtn.classList.add("no-detail");
+        chevron.remove();
+      }
     }
 
     row.appendChild(openBtn);
     row.appendChild(detail);
+    return row;
+  }
+
+  // tool_executing 时立即建占位行：长命令/耗时工具一开始就可见，不必等 tool_call 才出现。
+  function beginToolCall(data = {}) {
+    if (!chatMessages) return null;
+    const name = data?.name || "";
+    if (!name) return null;
+    const args = data?.args || {};
+    const normalizedName = normalizeToolKey(name);
+    const category = toolCategoryOf(normalizedName);
+    const shouldScrollToBottom = isNearChatBottom();
+    const state = ensureToolGroup(category, name, args, normalizedName);
+    registerToolCall(state, name, args, normalizedName, false);
+    const row = createToolRow(name, args, "", false, true);
     state.group.querySelector(".msg-tool-group-list").appendChild(row);
+    pendingToolCalls.push({ name, normalizedName, args, row, state });
+    scrollChatToBottomIfFollowing(shouldScrollToBottom);
+    return state.group;
+  }
+
+  function takePendingToolCall(name) {
+    const normalizedName = normalizeToolKey(name);
+    let index = pendingToolCalls.findIndex(item => item.name === name);
+    if (index < 0) index = pendingToolCalls.findIndex(item => item.normalizedName === normalizedName);
+    return index < 0 ? null : pendingToolCalls.splice(index, 1)[0];
+  }
+
+  // 本轮结束/被抢占/出错时，把没有等到结果的占位行收成中性状态，避免一直转圈。
+  function settlePendingToolCalls() {
+    let settled = 0;
+    for (const item of pendingToolCalls.splice(0)) {
+      const row = item?.row;
+      if (!row) continue;
+      row.classList.remove("running");
+      const status = row.querySelector(".msg-tool-status");
+      if (status) {
+        status.className = "msg-tool-status";
+        status.textContent = "·";
+      }
+      settled += 1;
+    }
+    return settled;
+  }
+
+  function addToolCall(data = {}) {
+    if (!chatMessages) return null;
+    const name = data?.name || "";
+    const args = data?.args || {};
+    const resultStr = data?.result == null ? "" : String(data.result);
+    const failure = data?.ok === false
+      || (data?.ok !== true && /^(错误|失败|异常)[：:]|^(Error|ERROR)\b/.test(resultStr.trim()));
+
+    const normalizedName = normalizeToolKey(name);
+    const category = toolCategoryOf(normalizedName);
+    const shouldScrollToBottom = isNearChatBottom();
+    const pending = takePendingToolCall(name);
+    let state;
+    if (pending) {
+      // 命中 tool_executing 建好的占位行：原地替换为带结果的可展开行，不重复计数。
+      state = pending.state;
+      if (failure) {
+        state.failed += 1;
+        refreshToolGroupHeading(state);
+      }
+      const row = createToolRow(name, args, resultStr, failure);
+      if (pending.row.parentElement) pending.row.replaceWith(row);
+      else state.group.querySelector(".msg-tool-group-list").appendChild(row);
+    } else {
+      state = ensureToolGroup(category, name, args, normalizedName);
+      registerToolCall(state, name, args, normalizedName, failure);
+      const row = createToolRow(name, args, resultStr, failure);
+      state.group.querySelector(".msg-tool-group-list").appendChild(row);
+    }
     scrollChatToBottomIfFollowing(shouldScrollToBottom);
     try { maybeAddFileCardsFromTool(name, args, resultStr, failure); } catch (e) { console.warn("[chat] file card", e); }
     return state.group;
@@ -2352,6 +2443,9 @@ export function initChat({
   return {
     addMsg,
     addToolCall,
+    beginToolCall,
+    settlePendingToolCalls,
+    beginNewTurn,
     appendThinking,
     finalizeThinking,
     appendFileCardsFromText,

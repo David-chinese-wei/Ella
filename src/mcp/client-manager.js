@@ -18,6 +18,7 @@ import { browserLeaseManager } from '../runtime/browser-lease.js'
 import { assertWebUrlAllowed } from '../capabilities/tools/web/url-policy.js'
 import { getRuntimeMcpServers } from './config.js'
 import { finishVirtualCursor, isComputerControlTool, trackComputerControlTool } from '../virtual-cursor.js'
+import { beginComputerControl, endComputerControl } from '../computer-control-state.js'
 import { ensureExternalBrowserEndpoint } from './external-browser.js'
 import { isOpenSkydiveEnabled, createBuiltInOpenSkydiveServer, isOpenSkydiveServerEntry } from './openskydive-bundle.js'
 import {
@@ -517,10 +518,12 @@ async function callMcpTool(tool, args = {}, context = {}, options = {}) {
   if (!connection || connection.status !== 'connected') {
     return JSON.stringify({ ok: false, source: 'mcp', server_id: tool.serverId, tool: tool.alias, error: 'MCP server is not connected' })
   }
-  const ccTracked = /openskydive/i.test(String(tool.serverId || ''))
-    && isComputerControlTool(tool.remoteName)
+  const ccServer = /openskydive/i.test(String(tool.serverId || ''))
+  const ccActivity = ccServer && /^(observe|act|act_together|batch_act|execute_action)$/i.test(String(tool.remoteName || ''))
+  const ccTracked = ccServer && isComputerControlTool(tool.remoteName)
     ? trackComputerControlTool(tool.remoteName, args)
     : 0
+  if (ccActivity) beginComputerControl(tool.remoteName)
   try {
     const invoke = async () => {
       throwIfAborted(context.signal)
@@ -553,6 +556,7 @@ async function callMcpTool(tool, args = {}, context = {}, options = {}) {
     }, null, 2)
   } finally {
     if (ccTracked) finishVirtualCursor()
+    if (ccActivity) endComputerControl(tool.remoteName)
   }
 }
 
@@ -865,10 +869,12 @@ export async function executeMcpToolRaw(name, args = {}, context = {}) {
   if (!connection || connection.status !== 'connected') {
     return { ok: false, server_id: tool.serverId, tool: tool.alias, error: 'MCP server is not connected' }
   }
-  const ccTracked = /openskydive/i.test(String(tool.serverId || ''))
-    && isComputerControlTool(tool.remoteName)
+  const ccServer = /openskydive/i.test(String(tool.serverId || ''))
+  const ccActivity = ccServer && /^(observe|act|act_together|batch_act|execute_action)$/i.test(String(tool.remoteName || ''))
+  const ccTracked = ccServer && isComputerControlTool(tool.remoteName)
     ? trackComputerControlTool(tool.remoteName, args)
     : 0
+  if (ccActivity) beginComputerControl(tool.remoteName)
   try {
     const invoke = async () => {
       throwIfAborted(context.signal)
@@ -894,6 +900,7 @@ export async function executeMcpToolRaw(name, args = {}, context = {}) {
     return { ok: false, server_id: tool.serverId, tool: tool.alias, error: err?.message || String(err) }
   } finally {
     if (ccTracked) finishVirtualCursor()
+    if (ccActivity) endComputerControl(tool.remoteName)
   }
 }
 

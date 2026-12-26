@@ -1780,6 +1780,7 @@ export async function createAgentRuntime({
             : null
           emitEvent('tool_executing', {
             name,
+            args,
             ...(eventBrowserMode ? { browser_display_mode: eventBrowserMode } : {}),
             ...(name === 'browser_set_display_mode' ? { args: { mode: eventBrowserMode } } : {}),
           })

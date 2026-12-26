@@ -6944,6 +6944,19 @@ body.typhoon-mode .console > #voice-panel .voice-transcript { flex: 1; max-width
 
 #chat-messages .msg-tool-status.success { color: #7fcf8f; }
 #chat-messages .msg-tool-status.failed { color: var(--warm); }
+#chat-messages .msg-tool-status.running {
+  display: inline-block;
+  color: var(--cool);
+  animation: msg-tool-running-pulse 1s ease-in-out infinite;
+}
+#chat-messages .msg-tool.running .msg-tool-head {
+  background: color-mix(in srgb, var(--cool) 6%, transparent);
+}
+#chat-messages .msg-tool.running .msg-tool-head:hover { cursor: default; }
+@keyframes msg-tool-running-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
 
 #chat-messages .msg-tool-detail {
   margin: 2px 0 4px 26px;

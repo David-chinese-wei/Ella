@@ -2178,7 +2178,7 @@ function handle({ type, data = {}, ts = null }) {
       // ——定稿气泡、收尾流式会话（恢复麦克风）、复位状态，再开新一轮。
       if (sttsActive) endStreamingTTS();
       if (chat.hasLiveJarvisMsg()) chat.finalizeLiveJarvisMsg(null);
-      chat.finalizeThinking?.();
+      chat.beginNewTurn?.();
       liveReplyActive = false;
       liveRawText = "";
       liveTurnSpeak = false;
@@ -2312,6 +2312,9 @@ function handle({ type, data = {}, ts = null }) {
     case "tool_executing": {
       const backgroundRuntime = isBackgroundRuntimeEvent(data);
       if (!backgroundRuntime) setVoiceThinking(false);
+      if (!backgroundRuntime && currentPath === "l1") {
+        chat?.beginToolCall?.(data);
+      }
       // 开始时立即跳一次；未完成前每 3 秒继续小跳。
       beginToolHeartbeat(data.name);
       const stream = streamForRuntimeEvent(data);
@@ -2383,6 +2386,7 @@ function handle({ type, data = {}, ts = null }) {
       // 正常情况 message 已 finalize 过，此处幂等无副作用，不会打断仍在播放的尾句。
       if (sttsActive && isStreamingTTSTurn(data)) finalizeStreamingTTS();
       if (chat.hasLiveJarvisMsg()) chat.finalizeLiveJarvisMsg(null);
+      chat.settlePendingToolCalls?.();
       chat.finalizeThinking?.();
       liveReplyActive = false; liveRawText = ""; liveTurnSpeak = false;
       break;
@@ -2391,6 +2395,7 @@ function handle({ type, data = {}, ts = null }) {
       resetToolHeartbeats();
       currentStream().end();
       setVoiceThinking(false);
+      chat?.settlePendingToolCalls?.();
       hideBrowserPreview();
       if (currentPath === "l2") {
         finishHeartbeatRound("interrupted");
@@ -2422,6 +2427,7 @@ function handle({ type, data = {}, ts = null }) {
       hideBrowserPreview();
       currentStream().startThinkingSession();
       currentStream().setStatus(t("runtime.llmRetryExhausted"), "failed");
+      chat?.settlePendingToolCalls?.();
       addMsg("jarvis", `⚠ ${t("runtime.llmRetryExhausted")}：可能是 API 额度不足、模型不可用或网络异常，请检查模型与 API Key 设置。`);
       if (currentPath === "l2") {
         finishHeartbeatRound("interrupted", "心跳处理未完成 · 重试已用尽");
@@ -2445,6 +2451,7 @@ function handle({ type, data = {}, ts = null }) {
         setVoiceThinking(false);
         hideBrowserPreview();
         currentStream().stopThinking();
+        chat?.settlePendingToolCalls?.();
         const errText = String(data.error || t("runtime.processingFailed"));
         const hint = /(429|rate limit|quota|insufficient|额度|余额|欠费|billing|exhausted)/i.test(errText)
           ? `⚠ API 额度不足或请求受限：${errText}`
@@ -2463,6 +2470,7 @@ function handle({ type, data = {}, ts = null }) {
       currentStream().end();
       setVoiceThinking(false);
       hideBrowserPreview();
+      chat?.settlePendingToolCalls?.();
       if (currentPath === "l2") {
         finishHeartbeatRound("interrupted", "心跳协议校验未通过");
         setCognitionState(t("runtime.incomplete"), "idle");

@@ -10,6 +10,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { paths } from '../paths.js'
 import { finishVirtualCursor, trackComputerControlAction } from '../virtual-cursor.js'
+import { beginComputerControl, endComputerControl } from '../computer-control-state.js'
 
 const require = createRequire(import.meta.url)
 const SHOT_DIR = path.join(paths.userDir, 'data', 'computer-shots')
@@ -119,6 +120,9 @@ async function typeTextWindows(text) {
 export async function execComputerControl(args = {}, context = {}) {
   const action = String(args.action || '')
   const cursorShown = trackComputerControlAction(args)
+  // 标记电脑控制活跃（供主进程拉起紫色光幕覆盖层）；内部探测/状态检测截图不触发
+  const trackActivity = context?.suppressOverlay !== true
+  if (trackActivity) beginComputerControl(action || 'screenshot')
   try {
     const platform = process.platform
     let r
@@ -187,5 +191,6 @@ export async function execComputerControl(args = {}, context = {}) {
     return toolJson({ ok: false, error: err?.message || String(err) })
   } finally {
     if (cursorShown) finishVirtualCursor()
+    if (trackActivity) endComputerControl(action || 'screenshot')
   }
 }

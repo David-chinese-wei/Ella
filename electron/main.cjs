@@ -1603,7 +1603,8 @@ function createFileViewerWindow(payload = {}) {
     + (cleanTab ? `&tab=${encodeURIComponent(cleanTab)}` : ''))
   const windowTitle = cleanTitle ? `Ella · ${cleanTitle}` : 'Ella 文件面板'
   // 与命令执行窗口同款避让：允许在必要时并排压缩主窗口，确保文件面板不遮挡主窗口与其他辅助窗口。
-  const viewerPayload = { width: 760, height: 620, ...payload, arrangeSidecar: true }
+  // 高度与终端窗口保持同一基准（TERMINAL_STREAM_DEFAULT_HEIGHT），避免两个辅助窗口一高一矮
+  const viewerPayload = { width: 760, height: TERMINAL_STREAM_DEFAULT_HEIGHT, ...payload, arrangeSidecar: true }
   const arrangeOpts = { arrangeSidecar: true }
 
   if (fileViewerWindow && !fileViewerWindow.isDestroyed()) {
@@ -2013,7 +2014,10 @@ function createControlOverlayWindow() {
   return controlOverlayWindow
 }
 
-function showControlOverlay() {
+const overlayReasons = new Set()
+
+function showControlOverlay(reason = 'manual') {
+  overlayReasons.add(reason)
   const w = createControlOverlayWindow()
   if (!w || w.isDestroyed()) return
   try { w.setIgnoreMouseEvents(true, { forward: false }) } catch (_) {}
@@ -2021,12 +2025,70 @@ function showControlOverlay() {
   try { w.webContents.send('control-overlay:show') } catch (_) {}
 }
 
-function hideControlOverlay() {
+function hideControlOverlay(reason = 'manual', force = false) {
+  if (force) overlayReasons.clear()
+  else overlayReasons.delete(reason)
+  if (!force && overlayReasons.size > 0) return
   if (!controlOverlayWindow || controlOverlayWindow.isDestroyed()) return
   try { controlOverlayWindow.webContents.send('control-overlay:hide') } catch (_) {}
   setTimeout(() => {
     if (controlOverlayWindow && !controlOverlayWindow.isDestroyed()) controlOverlayWindow.hide()
   }, 450)  // 等淡出动画
+}
+
+// AI 直接调用内置 computer_control 或 OpenSkydive MCP 时，不走 HUD 的 manual 路径。
+// 轮询后端的轻量 activity（不截图），让紫色光幕 + 顶部提示条同样出现。
+const CC_ACTIVITY_POLL_MS = 700
+let ccActivityTimer = null
+let ccActivityInFlight = false
+let ccActivityActive = false
+let ccActivityBusyByUs = false
+let ccActivityPrevStatus = null
+
+async function pollComputerControlActivity() {
+  if (ccActivityInFlight) return
+  ccActivityInFlight = true
+  try {
+    const r = await callBackend('/computer-control/activity', null, { timeoutMs: 2500 })
+    const active = !!(r && r.ok && r.active)
+    if (active === ccActivityActive) return
+    ccActivityActive = active
+    if (active) {
+      showControlOverlay('activity')
+      // 悬浮窗还在时同步忙碌灯（绿色呼吸 + 自动迷你化）；已被手动指令置为 busy 时不抢归属。
+      if (computerControlWindow && !computerControlWindow.isDestroyed() && computerControlState.statusState !== 'busy') {
+        ccActivityBusyByUs = true
+        ccActivityPrevStatus = { status: computerControlState.status, statusState: computerControlState.statusState }
+        sendComputerControlState({ statusState: 'busy', status: '执行中' })
+      }
+    } else {
+      hideControlOverlay('activity')
+      if (ccActivityBusyByUs) {
+        ccActivityBusyByUs = false
+        if (computerControlState.statusState === 'busy') {
+          sendComputerControlState({
+            statusState: ccActivityPrevStatus?.statusState || 'connected',
+            status: ccActivityPrevStatus?.status || '已连接',
+          })
+        }
+        ccActivityPrevStatus = null
+      }
+    }
+  } catch (_) {
+    // 后端暂不可达/正在退出：不弹错误，下一轮继续。
+  } finally {
+    ccActivityInFlight = false
+  }
+}
+
+function startComputerControlActivityWatch() {
+  if (ccActivityTimer) return
+  pollComputerControlActivity()
+  ccActivityTimer = setInterval(pollComputerControlActivity, CC_ACTIVITY_POLL_MS)
+}
+
+function stopComputerControlActivityWatch() {
+  if (ccActivityTimer) { clearInterval(ccActivityTimer); ccActivityTimer = null }
 }
 
 function createVirtualCursorWindow() {
@@ -2172,6 +2234,8 @@ ipcMain.on('computer-control:send', async (_e, payload = {}) => {
   const text = String(payload.text || '').trim()
   if (!text) return
   showControlOverlay()
+  ccActivityBusyByUs = false
+  ccActivityPrevStatus = null
   sendComputerControlLog(text)
   sendComputerControlState({ statusState: 'busy', status: '执行中' })
   const r = await callBackend('/computer-control/act', { text }, { timeoutMs: 120000 })
@@ -2192,14 +2256,16 @@ ipcMain.on('computer-control:send', async (_e, payload = {}) => {
 })
 
 ipcMain.on('computer-control:stop', async () => {
-  hideControlOverlay()
+  hideControlOverlay('manual', true)
+  ccActivityBusyByUs = false
+  ccActivityPrevStatus = null
   sendComputerControlLog('已请求停止')
   const r = await callBackend('/computer-control/stop', null, { timeoutMs: 15000 })
   sendComputerControlState({ statusState: '', status: (r && r.ok) ? '已停止' : '停止失败' })
 })
 
 ipcMain.on('computer-control:close', () => {
-  hideControlOverlay()
+  hideControlOverlay('manual', true)
   if (computerControlWindow && !computerControlWindow.isDestroyed()) computerControlWindow.close()
   computerControlWindow = null
 })
@@ -2207,7 +2273,7 @@ ipcMain.on('computer-control:close', () => {
 ipcMain.on('control-overlay:emergency-stop', () => {
   // 等同于悬浮窗 stop：abort 后端请求 + 隐藏覆盖层
   callBackend('/computer-control/stop', null, { timeoutMs: 15000 }).catch(() => {})
-  hideControlOverlay()
+  hideControlOverlay('manual', true)
   sendComputerControlState({ statusState: '', status: '已紧急停止' })
 })
 
@@ -2222,7 +2288,7 @@ function registerEmergencyEsc() {
         lastEscAt = 0
         // 双击 Esc → 紧急停止
         callBackend('/computer-control/stop', null, { timeoutMs: 15000 }).catch(() => {})
-        hideControlOverlay()
+        hideControlOverlay('manual', true)
         sendComputerControlState({ statusState: '', status: '已紧急停止' })
       } else {
         lastEscAt = now
@@ -2586,6 +2652,7 @@ let browserShutdownBeforeQuit = null
 let browserShutdownComplete = false
 app.on('before-quit', (event) => {
   app.isQuiting = true
+  stopComputerControlActivityWatch()
   try { globalShortcut.unregisterAll() } catch (_) {}
   try { virtualCursorWindow?.destroy() } catch (_) {}
   if (browserShutdownComplete) {
@@ -2641,6 +2708,8 @@ app.whenReady().then(async () => {
     emitStartupProgress({ id: 'api', status: 'running', detail: '等待 activation-status', message: '正在确认本地 API 就绪' })
     await waitForBackend(backendPort)
     emitStartupProgress({ id: 'api', status: 'done', detail: `本地 API 已监听 ${backendPort}`, message: '本地 API 已启动' })
+    // AI 在聊天里直接调用 computer_control / OpenSkydive 时，也能显示电脑控制覆盖层。
+    startComputerControlActivityWatch()
     // 电脑控制：只有用户在「设置 → 电脑控制」开启了 OpenSkydive 原生执行器才尝试拉起它；
     // 默认关闭，直接使用 Ella 内置键鼠执行器（不额外占资源、不额外消耗模型额度）。
     callBackend('/settings', null, { timeoutMs: 8000 }).then((settings) => {
