@@ -68,11 +68,13 @@
 .ella-rail {
   transition:
     width var(--mo-3) var(--mo-out),
+    height var(--mo-3) var(--mo-out),
+    right var(--mo-3) var(--mo-out),
     padding var(--mo-3) var(--mo-out),
     border-radius var(--mo-3) var(--mo-out),
     opacity var(--mo-2) linear;
 }
-/* 折叠态只有 38px 宽：标题与图钉先隐藏，展开时再淡入，避免被裁成半个字 */
+/* 折叠态只是一条贴边小竖线：标题与图钉先隐藏，展开时再淡入，避免被裁成半个字 */
 .ella-rail-title,
 .ella-rail-pin {
   opacity: 0;
