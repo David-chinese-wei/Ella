@@ -13,10 +13,10 @@ const MUSIC_BG_MODE_KEY = "ella-music-bg-mode";       // 'auto' | 'wallpaper'
 const MUSIC_BG_WALLPAPER_KEY = "ella-music-bg-wallpaper"; // 壁纸 dataURL / 路径
 const MUSIC_NIMO_ENABLED_KEY = "ella-music-nimo-enabled"; // 尼莫取色总开关（测试功能，可关闭）
 
-/** 音乐尼莫取色总开关（测试功能，可能有 bug，默认开启，可随时关闭） */
+/** 音乐尼莫取色总开关（默认关闭，需用户手动开启；关闭时不渲染取色背景层） */
 export function getMusicColorEnabled() {
-  try { return localStorage.getItem(MUSIC_NIMO_ENABLED_KEY) !== "false"; }
-  catch { return true; }
+  try { return localStorage.getItem(MUSIC_NIMO_ENABLED_KEY) === "true"; }
+  catch { return false; }
 }
 
 export function setMusicColorEnabled(enabled) {
@@ -111,10 +111,18 @@ function applyMode() {
   const layer = document.getElementById("music-color-backdrop");
   if (!layer) return;
   if (!getMusicColorEnabled()) {
+    // 关闭取色：整层隐藏并把主色变量清掉，避免残留上一首的颜色
+    layer.hidden = true;
     layer.classList.remove("use-wallpaper");
     layer.style.backgroundImage = "";
+    const root = getRoot();
+    root.style.removeProperty("--music-c1");
+    root.style.removeProperty("--music-c2");
+    root.style.removeProperty("--music-c3");
+    lastSignature = "";
     return;
   }
+  layer.hidden = false;
   const mode = getMusicBgMode();
   if (mode === "wallpaper") {
     const wp = getMusicWallpaper();

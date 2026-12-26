@@ -43,6 +43,8 @@ import { jsonResponse, readJsonBody } from '../utils.js'
 import { getConfig, setConfig } from '../../db.js'
 import { getPersona, normalizePersonaId, personaConfig, PERSONAS } from '../../fusion/personas.js'
 import { bundledKeysStatus } from '../../fusion/keys.js'
+import { isLocalModelsEnabled, isOllamaInstalled, LOCAL_MODELS_CONFIG_KEY } from '../../agents/detector.js'
+import { collectAgents } from '../../agents/registry.js'
 import { getMapServiceSettings, setMapServiceSettings } from '../../map-service.js'
 import QRCode from 'qrcode'
 import { getMcpServersConfig, setMcpServersConfig } from '../../mcp/config.js'
@@ -136,7 +138,32 @@ export async function handleSettingsRoutes(req, res, url, { requireLocalOrToken,
       },
       heartbeat: getHeartbeatConfig(),
       network: getNetworkConfig(),
+      // 本地模型（Ollama）：默认关闭，开启后才会在下次扫描/保存时探测本机 Ollama
+      localModels: {
+        enabled: isLocalModelsEnabled(),
+        ollamaInstalled: isOllamaInstalled(),
+      },
     })
+    return true
+  }
+
+  // 本地模型（Ollama）开关：关闭时启动阶段不会探测 Ollama，避免被动拉起占内存
+  if (req.method === 'POST' && url.pathname === '/settings/local-models') {
+    try {
+      const body = await readJsonBody(req)
+      const enabled = body?.enabled === true
+      setConfig(LOCAL_MODELS_CONFIG_KEY, enabled ? 'true' : 'false')
+      if (enabled) {
+        // 用户显式开启：才允许本次扫描执行 `ollama list`（可能拉起 Ollama）
+        try { await collectAgents() } catch {}
+      }
+      jsonResponse(res, 200, {
+        ok: true,
+        localModels: { enabled, ollamaInstalled: isOllamaInstalled() },
+      })
+    } catch (err) {
+      jsonResponse(res, err.statusCode === 413 ? 413 : 400, { ok: false, error: err.message })
+    }
     return true
   }
 

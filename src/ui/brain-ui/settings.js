@@ -1,15 +1,5 @@
 import { API } from "./api-client.js";
 import {
-  attachJarvisFx,
-  getJarvisFxParams,
-  isFxEnabledForVoice,
-  isFxUnlocked,
-  resetJarvisFxParams,
-  setFxEnabledForVoice,
-  setJarvisFxParams,
-  tryUnlockFx,
-} from "./tts-fx.js";
-import {
   applyOutputSink,
   getOutputPreference,
   listOutputDevices,
@@ -68,7 +58,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   const voiceSel    = document.getElementById("tts-voice-select");
   const testBtn     = document.getElementById("tts-test-btn");
   const testStatus  = document.getElementById("tts-test-status");
-  const fxToggle    = document.getElementById("tts-fx-toggle");
   const doubaoKeyInput = document.getElementById("tts-doubao-key");
   const doubaoKeyToggle = document.getElementById("tts-doubao-key-toggle");
   if (!providerSel) return;
@@ -92,102 +81,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
 
   let allVoices = {};
   let ttsAutosave = null;
-
-  // ── 机器人音效：开关 + 滑块面板 ──
-  const fxSlidersBox = document.getElementById("tts-fx-sliders");
-  // 滑块对应的参数键，及数值显示精度
-  const FX_SLIDERS = [
-    { key: "wet",              digits: 2 },
-    { key: "reverbSeconds",    digits: 1 },
-    { key: "driveMix",         digits: 2 },
-    { key: "metallic",         digits: 2 },
-    { key: "ring",             digits: 2 },
-    { key: "chorus",           digits: 2 },
-    { key: "metallicFeedback", digits: 2 },
-    { key: "metallicDelayMs",  digits: 1 },
-    { key: "ringHz",           digits: 0 },
-  ];
-
-  function loadFxSliders() {
-    const p = getJarvisFxParams();
-    for (const s of FX_SLIDERS) {
-      const el = document.getElementById(`tts-fx-${s.key}`);
-      const val = document.getElementById(`tts-fx-${s.key}-val`);
-      const v = Number(p[s.key] ?? 0);
-      if (el) el.value = v;
-      if (val) val.textContent = v.toFixed(s.digits);
-    }
-  }
-
-  for (const s of FX_SLIDERS) {
-    const el = document.getElementById(`tts-fx-${s.key}`);
-    const val = document.getElementById(`tts-fx-${s.key}-val`);
-    if (!el) continue;
-    el.addEventListener("input", () => {
-      const v = parseFloat(el.value);
-      setJarvisFxParams({ [s.key]: v });
-      if (val) val.textContent = v.toFixed(s.digits);
-      ttsAutosave?.schedule();
-    });
-  }
-
-  const fxReset = document.getElementById("tts-fx-reset");
-  if (fxReset) {
-    fxReset.addEventListener("click", () => { resetJarvisFxParams(); loadFxSliders(); });
-  }
-
-  // 语速滑块（豆包 speech_rate，-50~100，0=正常）：显示更新；存档走保存/试听
-  const fmtRate = (r) => (r === 0 ? "正常" : (r > 0 ? "+" + r : String(r)));
-  const doubaoRateEl = document.getElementById("tts-doubao-rate");
-  const doubaoRateVal = document.getElementById("tts-doubao-rate-val");
-  if (doubaoRateEl) {
-    doubaoRateEl.addEventListener("input", () => {
-      if (doubaoRateVal) doubaoRateVal.textContent = fmtRate(parseInt(doubaoRateEl.value, 10) || 0);
-      ttsAutosave?.schedule();
-    });
-    doubaoRateEl.addEventListener("change", () => ttsAutosave?.schedule({ immediate: true }));
-  }
-
-  // 付费解锁
-  const fxLockBox = document.getElementById("tts-fx-lock");
-  const fxPwInput = document.getElementById("tts-fx-pw");
-  const fxUnlockBtn = document.getElementById("tts-fx-unlock");
-  const fxUnlockMsg = document.getElementById("tts-fx-unlock-msg");
-
-  // 机器人音效开关跟随当前选中的音色；未解锁则禁用开关+显示付费提示；解锁且开启时展开滑块
-  function syncFxToggle() {
-    const unlocked = isFxUnlocked();
-    const on = unlocked && isFxEnabledForVoice(voiceSel?.value);
-    if (fxToggle) { fxToggle.checked = on; fxToggle.disabled = !unlocked; }
-    if (fxSlidersBox) fxSlidersBox.style.display = on ? "flex" : "none";
-    if (fxLockBox) fxLockBox.style.display = unlocked ? "none" : "flex";
-  }
-  if (fxToggle) {
-    fxToggle.addEventListener("change", () => {
-      if (!isFxUnlocked()) { fxToggle.checked = false; syncFxToggle(); return; }
-      setFxEnabledForVoice(voiceSel?.value, fxToggle.checked);
-      if (fxSlidersBox) fxSlidersBox.style.display = fxToggle.checked ? "flex" : "none";
-      ttsAutosave?.schedule({ immediate: true });
-    });
-  }
-  if (fxUnlockBtn) {
-    fxUnlockBtn.addEventListener("click", () => {
-      const res = tryUnlockFx(fxPwInput?.value?.trim() || "");
-      if (fxUnlockMsg) {
-        fxUnlockMsg.textContent = res.ok ? "已解锁 ✓ 现在可以开启机器人音效了" : res.reason;
-        fxUnlockMsg.style.color = res.ok ? "#3ba55d" : "#e05050";
-      }
-      if (res.ok) syncFxToggle();
-    });
-  }
-  if (voiceSel) {
-    voiceSel.addEventListener("change", () => {
-      syncFxToggle();
-      ttsAutosave?.schedule({ immediate: true });
-    });
-  }
-  loadFxSliders();
-  syncFxToggle();
 
   const credSections = {
     doubao:     document.getElementById("tts-creds-doubao"),
@@ -238,7 +131,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
     if (savedId && voices.some(v => v.id === savedId)) {
       voiceSel.value = savedId;
     }
-    syncFxToggle();
   }
 
   // 扩展区：声音下拉 ← 音色 ID 输入框（手填/拉取后同步到统一音色选择）
@@ -457,7 +349,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         }
         const ttsUrl = URL.createObjectURL(ttsBlob);
         const ttsAudio = new Audio(ttsUrl);
-        attachJarvisFx(ttsAudio, voiceSel?.value || getTtsVoiceId()); // 试听按当前选中音色的开关决定是否叠加
         ttsAudio.onended = () => { URL.revokeObjectURL(ttsUrl); if (testStatus) testStatus.textContent = ""; };
         ttsAudio.onerror = () => { URL.revokeObjectURL(ttsUrl); if (testStatus) testStatus.textContent = "播放失败"; };
         await applyOutputSink(ttsAudio).catch(() => {}); // 试听也走同一输出路由
@@ -481,8 +372,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   const autosaveStatus  = document.getElementById("settings-autosave-status");
   const autosaveStatusText = document.getElementById("settings-autosave-status-text");
   const providerSelect  = document.getElementById("settings-provider-select");
-  const modelSlotsSection = document.getElementById("llm-model-slots-section");
-  const modelSlotsEl = document.getElementById("llm-model-slots");
   const apiFormatSelect = document.getElementById("settings-api-format");
   const customReasoningSelect = document.getElementById("settings-custom-reasoning-control");
   const modelSelect     = document.getElementById("settings-model-select");
@@ -533,6 +422,8 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   const personaFeedback      = document.getElementById("settings-persona-feedback");
   const browserModeSelect    = document.getElementById("settings-browser-mode-select");
   const browserModeFeedback  = document.getElementById("settings-browser-mode-feedback");
+  const localModelsToggle    = document.getElementById("settings-local-models-toggle");
+  const localModelsFeedback  = document.getElementById("settings-local-models-feedback");
   const builtinCapList       = document.getElementById("builtin-capabilities-list");
   const volcAsrKeyInput      = document.getElementById("voice-volc-apikey");
   const volcAsrKeyToggle     = document.getElementById("voice-volc-apikey-toggle");
@@ -948,210 +839,219 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       else localStorage.removeItem(`ella.modelName.${providerId}`);
     } catch {}
   }
-  // ── API Key 管理：每个厂商一行，独立保存，清楚知道如何接入第二个 Key ──
+  // ── 模型与 API Key：左列表选厂商，右详情填 Key / 切换 ──────────────────────
+  // 唯一入口：不再有「API Key 行」和「模型卡槽」两份重复的厂商列表。
   const ALL_SLOT_ORDER = ["deepseek", "minimax", "mimo", "moonshot", "dashscope", "bigmodel", "openai", "custom"];
-  const apiKeyListEl = document.getElementById("apikey-list");
+  const provListEl = document.getElementById("prov-list");
+  const provDetailEl = document.getElementById("prov-detail");
+  const provCountEl = document.getElementById("prov-count");
   const apiKeyFeedback = document.getElementById("apikey-feedback");
   const API_KEY_VISIBLE = new Set();
+  let selectedProviderId = null;
 
-  function renderApiKeyRows() {
-    if (!apiKeyListEl || !cachedProviders) return;
-    const activeId = String(cachedLlm?.provider || "auto").toLowerCase();
-    apiKeyListEl.innerHTML = ALL_SLOT_ORDER
-      .filter(id => cachedProviders[id])
-      .map(id => {
-        const p = cachedProviders[id];
-        const configured = !!p.configured;
-        const isActive = id === activeId;
-        const icon = PROVIDER_ICONS[id] || "🔹";
-        const badge = isActive ? '<span class="apikey-badge active">使用中</span>'
-          : configured ? '<span class="apikey-badge ok">已配置</span>'
-          : '<span class="apikey-badge none">未配置</span>';
-        const model = id === "custom" ? (p.model || "自定义端点") : (p.model || p.defaultModel || "—");
-        const savedKey = p.apiKey || "";
-        const shown = API_KEY_VISIBLE.has(id);
-        return `<div class="apikey-row${configured ? " configured" : ""}${isActive ? " active" : ""}" data-provider="${escapeHtml(id)}">
-          <div class="apikey-icon">${icon}</div>
-          <div class="apikey-meta">
-            <div class="apikey-name">${escapeHtml(p.label || id)}${badge}</div>
-            <div class="apikey-sub">${escapeHtml(model)}</div>
-          </div>
-          <div class="apikey-input-wrap">
-            <input class="apikey-input" type="${shown ? "text" : "password"}" data-key-for="${escapeHtml(id)}"
-                   value="${escapeHtml(savedKey)}" autocomplete="new-password" spellcheck="false"
-                   placeholder="${id === "custom" ? "自定义端点不需 Key 可留空" : "粘贴 " + escapeHtml(p.label || id) + " API Key"}">
-            <button class="apikey-eye" data-eye-for="${escapeHtml(id)}" type="button" title="显示/隐藏 Key">${shown ? "◉" : "◎"}</button>
-          </div>
-          <button class="apikey-save" data-save-for="${escapeHtml(id)}" type="button">保存</button>
-          <button class="apikey-use" data-use-for="${escapeHtml(id)}" type="button" ${configured ? "" : "disabled"}>切换</button>
-        </div>`;
-      }).join("");
+  // 详情面板重绘后重播入场动画（先摘 class、强制回流、再加回）。
+  function restartEnter(el) {
+    if (!el) return;
+    el.classList.remove("is-enter");
+    void el.offsetWidth;
+    el.classList.add("is-enter");
   }
 
-  async function apiKeyAction(act, provider) {
-    const p = cachedProviders?.[provider];
-    if (!p) return;
-    const row = apiKeyListEl?.querySelector(`.apikey-row[data-provider="${provider}"]`);
-    const input = row?.querySelector(".apikey-input");
-    if (act === "eye") {
-      API_KEY_VISIBLE.has(provider) ? API_KEY_VISIBLE.delete(provider) : API_KEY_VISIBLE.add(provider);
-      renderApiKeyRows();
+  function activeProviderId() {
+    return String(cachedLlm?.provider || "auto").toLowerCase();
+  }
+
+  // 排序：使用中 → 已配置 → 未配置；同档保持原有厂商顺序（sort 在现代引擎里是稳定的）。
+  function orderedProviderIds() {
+    const ids = ALL_SLOT_ORDER.filter(id => cachedProviders?.[id]);
+    const rank = id => (id === activeProviderId() ? 0 : cachedProviders[id].configured ? 1 : 2);
+    return ids.sort((a, b) => rank(a) - rank(b));
+  }
+
+  const PROVIDER_STATE_LABEL = { active: "使用中", ok: "已配置", none: "未配置" };
+
+  function renderProviderList() {
+    if (!provListEl || !cachedProviders) return;
+    const ids = orderedProviderIds();
+    const activeId = activeProviderId();
+    if (!selectedProviderId || !cachedProviders[selectedProviderId]) {
+      selectedProviderId = ids.includes(activeId)
+        ? activeId
+        : (ids.find(id => cachedProviders[id].configured) || ids[0] || null);
+    }
+    if (provCountEl) {
+      const configured = ids.filter(id => cachedProviders[id].configured).length;
+      provCountEl.textContent = ids.length ? `${configured}/${ids.length} 已配置` : "";
+    }
+    provListEl.innerHTML = ids.map(id => {
+      const p = cachedProviders[id];
+      const state = id === activeId ? "active" : p.configured ? "ok" : "none";
+      const model = id === "custom" ? (p.model || "自定义端点") : (p.model || p.defaultModel || "—");
+      const name = getModelDisplayName(id) || p.label || id;
+      return `<div class="conn-row${id === selectedProviderId ? " is-selected" : ""}" data-provider="${escapeHtml(id)}" role="option" tabindex="0" aria-selected="${id === selectedProviderId}" title="${escapeHtml(name)} · ${PROVIDER_STATE_LABEL[state]}">
+        <span class="conn-icon">${PROVIDER_ICONS[id] || "🔹"}</span>
+        <span class="conn-row-main">
+          <span class="conn-row-name">${escapeHtml(name)}</span>
+          <span class="conn-row-sub">${escapeHtml(model)}</span>
+        </span>
+        <span class="conn-dot is-${state}"></span>
+      </div>`;
+    }).join("");
+  }
+
+  function renderProviderDetail({ animate = false } = {}) {
+    if (!provDetailEl) return;
+    const id = selectedProviderId;
+    const p = id ? cachedProviders?.[id] : null;
+    if (!p) {
+      provDetailEl.innerHTML = '<div class="conn-empty">左侧选择一个厂商</div>';
       return;
     }
+    const isActive = id === activeProviderId();
+    const state = isActive ? "active" : p.configured ? "ok" : "none";
+    const shown = API_KEY_VISIBLE.has(id);
+    const displayName = getModelDisplayName(id);
+    const model = id === "custom" ? (p.model || "未设置") : (p.model || p.defaultModel || "—");
+    provDetailEl.innerHTML = `
+      <div class="d-head">
+        <span class="conn-icon lg">${PROVIDER_ICONS[id] || "🔹"}</span>
+        <div class="d-title">
+          <div class="d-name" id="prov-detail-name">${escapeHtml(p.label || id)}${displayName ? ` <em>${escapeHtml(displayName)}</em>` : ""}</div>
+          <div class="d-sub">${escapeHtml(model)} · ${escapeHtml(p.apiFormat || "chat-completions")}</div>
+        </div>
+        <span class="conn-badge is-${state}">${PROVIDER_STATE_LABEL[state]}</span>
+      </div>
+      <div class="d-grid">
+        <label class="d-label" for="prov-key-input">API Key</label>
+        <div class="d-secret">
+          <input class="d-input" id="prov-key-input" type="${shown ? "text" : "password"}" value="${escapeHtml(p.apiKey || "")}" autocomplete="new-password" spellcheck="false" placeholder="${id === "custom" ? "自定义端点可留空" : `粘贴 ${escapeHtml(p.label || id)} API Key`}">
+          <button class="d-eye" data-act="eye" type="button" aria-label="${shown ? "隐藏" : "显示"} API Key" title="${shown ? "隐藏" : "显示"} API Key">${shown ? "◉" : "◎"}</button>
+        </div>
+      </div>
+      <div class="d-actions">
+        <button class="d-btn primary" data-act="save" type="button">保存 Key</button>
+        <button class="d-btn" data-act="use" type="button" ${p.configured && !isActive ? "" : "disabled"}>${isActive ? "当前使用中" : "设为当前"}</button>
+        <button class="d-btn ghost" data-act="rename" type="button">重命名</button>
+      </div>
+      <p class="d-note">${id === "custom"
+        ? "自定义端点的 Base URL 与模型在下方「高级」里填写。"
+        : "Key 只保存在本机；保存后会自动设为当前模型。"}</p>`;
+    if (animate) restartEnter(provDetailEl);
+  }
+
+  // 重命名只改本地显示名，不动后端 provider 配置（沿用原有 localStorage 方案）。
+  function startProviderRename(id) {
+    const nameEl = document.getElementById("prov-detail-name");
+    const p = cachedProviders?.[id];
+    if (!nameEl || !p || nameEl.querySelector("input")) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "d-name-input";
+    input.value = getModelDisplayName(id) || p.label || id;
+    input.setAttribute("data-i18n-ignore", "");
+    nameEl.textContent = "";
+    nameEl.appendChild(input);
+    input.focus();
+    input.select();
+    let committed = false;
+    const commit = (save) => {
+      if (committed) return; // Enter 与 blur 会连续触发，只提交一次
+      committed = true;
+      const next = input.value;
+      if (save) setModelDisplayName(id, next);
+      renderProviderList();
+      renderProviderDetail();
+      if (save) showFeedback(apiKeyFeedback, next.trim() ? "已重命名" : "已恢复官方名");
+    };
+    input.addEventListener("keydown", ev => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") { ev.preventDefault(); commit(true); }
+      else if (ev.key === "Escape") { ev.preventDefault(); commit(false); }
+    });
+    input.addEventListener("blur", () => commit(true), { once: true });
+  }
+
+  async function providerAction(act) {
+    const id = selectedProviderId;
+    const p = cachedProviders?.[id];
+    if (!p) return;
+    if (act === "eye") {
+      API_KEY_VISIBLE.has(id) ? API_KEY_VISIBLE.delete(id) : API_KEY_VISIBLE.add(id);
+      renderProviderDetail();
+      return;
+    }
+    if (act === "rename") { startProviderRename(id); return; }
     if (act === "use") {
       try {
         const resp = await fetch(`${API}/settings/model`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, model: p.model, apiKey: p.apiKey, apiFormat: p.apiFormat }),
+          body: JSON.stringify({ provider: id, model: p.model, apiKey: p.apiKey, apiFormat: p.apiFormat }),
         });
         const result = await resp.json().catch(() => ({}));
-        showFeedback(apiKeyFeedback, resp.ok && result.ok !== false ? `已切换到 ${p.label || provider}` : (result.error || "切换失败"), !(resp.ok && result.ok !== false));
-        if (resp.ok && result.ok !== false) await loadSettings();
+        const ok = resp.ok && result.ok !== false;
+        showFeedback(apiKeyFeedback, ok ? `已切换到 ${p.label || id}` : (result.error || "切换失败"), !ok);
+        if (ok) await loadSettings();
       } catch (e) { showFeedback(apiKeyFeedback, e?.message || "切换失败", true); }
       return;
     }
     if (act === "save") {
+      const input = document.getElementById("prov-key-input");
       const apiKey = String(input?.value || "").trim();
-      if (provider === "custom") {
-        showFeedback(apiKeyFeedback, "自定义端点请在下方「高级 · 切换配置」中填写 Base URL 与模型名", true);
+      if (id === "custom") {
+        showFeedback(apiKeyFeedback, "自定义端点请在下方「高级」中填写 Base URL 与模型名", true);
         document.querySelector(".settings-advanced-details")?.setAttribute("open", "");
         return;
       }
-      if (!apiKey) { showFeedback(apiKeyFeedback, `请先粘贴 ${p.label || provider} 的 API Key`, true); input?.focus(); return; }
+      if (!apiKey) {
+        showFeedback(apiKeyFeedback, `请先粘贴 ${p.label || id} 的 API Key`, true);
+        input?.focus();
+        return;
+      }
       try {
-        const body = { provider, apiKey, model: p.model || p.defaultModel, apiFormat: p.apiFormat || "chat-completions" };
         const resp = await fetch(`${API}/settings/model`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            provider: id,
+            apiKey,
+            model: p.model || p.defaultModel,
+            apiFormat: p.apiFormat || "chat-completions",
+          }),
         });
         const result = await resp.json().catch(() => ({}));
         if (!resp.ok || result.ok === false) throw new Error(result.error || "保存失败");
-        showFeedback(apiKeyFeedback, `已保存 ${p.label || provider} 的 API Key，并设为当前模型`);
+        showFeedback(apiKeyFeedback, `已保存 ${p.label || id} 的 API Key，并设为当前模型`);
         await loadSettings();
       } catch (e) { showFeedback(apiKeyFeedback, e?.message || "保存失败", true); }
     }
   }
 
-  apiKeyListEl?.addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-save-for], button[data-use-for], button[data-eye-for]");
+  provListEl?.addEventListener("click", (e) => {
+    const row = e.target.closest(".conn-row[data-provider]");
+    if (!row) return;
+    selectedProviderId = row.dataset.provider;
+    renderProviderList();
+    renderProviderDetail({ animate: true });
+  });
+  provListEl?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const row = e.target.closest(".conn-row[data-provider]");
+    if (!row) return;
+    e.preventDefault();
+    row.click();
+  });
+  provDetailEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
     if (!btn) return;
-    const act = btn.dataset.saveFor ? "save" : btn.dataset.useFor ? "use" : "eye";
-    const provider = btn.dataset.saveFor || btn.dataset.useFor || btn.dataset.eyeFor;
-    void apiKeyAction(act, provider);
+    void providerAction(btn.dataset.act);
   });
-  apiKeyListEl?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.matches(".apikey-input")) {
+  provDetailEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.id === "prov-key-input") {
       e.preventDefault();
-      void apiKeyAction("save", e.target.dataset.keyFor);
+      void providerAction("save");
     }
   });
-
-  // 展示全部可选模型厂商（含未配置），解决「卡槽里只有 DeepSeek、无法切到 MiniMax」的问题。
-  function renderModelSlots(providers, activeProvider) {
-    if (!modelSlotsEl || !providers) return;
-    const configured = ALL_SLOT_ORDER
-      .filter(id => providers[id])
-      .map(id => ({ id, ...providers[id] }));
-    if (configured.length === 0) {
-      if (modelSlotsSection) modelSlotsSection.style.display = "none";
-      return;
-    }
-    if (modelSlotsSection) modelSlotsSection.style.display = "";
-    const activeId = String(activeProvider || "").toLowerCase();
-    modelSlotsEl.innerHTML = configured.map((p) => {
-      const isActive = p.id === activeId;
-      const icon = PROVIDER_ICONS[p.id] || "🔹";
-      const name = escapeHtml(p.label || p.id);
-      const model = escapeHtml(p.model || p.defaultModel || "—");
-      const displayName = escapeHtml(getModelDisplayName(p.id));
-      const state = isActive ? "● 使用中" : (p.configured ? "○ 点击切换" : "＋ 点击配置");
-      return `<div class="llm-slot${isActive ? " active" : ""}${p.configured ? "" : " unconfigured"}" data-provider="${escapeHtml(p.id)}" role="button" tabindex="0" title="${p.configured ? "点击切换到" : "点击配置"} ${name} · ${model}">
-        <span class="llm-slot-icon">${icon}</span>
-        <span class="llm-slot-copy">
-          <span class="llm-slot-name">${displayName || name}${displayName ? ` <em>${name}</em>` : ""}</span>
-          <span class="llm-slot-model">${p.configured ? model : "未配置密钥 · 点击前往设置"}</span>
-        </span>
-        <span class="llm-slot-state">${state}</span>
-        <button class="llm-slot-rename" data-rename="${escapeHtml(p.id)}" type="button" title="重命名模型显示名">✎</button>
-      </div>`;
-    }).join("");
-    modelSlotsEl.querySelectorAll(".llm-slot").forEach((slot) => {
-      const switchTo = async () => {
-        const id = slot.dataset.provider;
-        const p = configured.find(x => x.id === id);
-        if (!p) return;
-        if (!p.configured) {
-          showFeedback(llmFeedback, `请先为 ${p.label || id} 配置 API Key`, true);
-          if (providerSelect) providerSelect.value = id;
-          await openSettings("llm");
-          return;
-        }
-        try {
-          const resp = await fetch(`${API}/settings/model`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: id, model: p.model, apiKey: p.apiKey, apiFormat: p.apiFormat }),
-          });
-          const result = await resp.json().catch(() => ({}));
-          if (resp.ok && result.ok !== false) {
-            showFeedback(llmFeedback, `已切换到 ${getModelDisplayName(id) || p.label || id}`);
-            void loadSettings();
-          } else {
-            showFeedback(llmFeedback, result.error || "切换失败", true);
-          }
-        } catch (e) {
-          showFeedback(llmFeedback, e?.message || "切换失败", true);
-        }
-      };
-      slot.addEventListener("click", (e) => {
-        if (e.target.closest(".llm-slot-rename")) return;  // 重命名按钮不触发切换
-        switchTo();
-      });
-      slot.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); switchTo(); }
-      });
-    });
-    // 重命名：卡片内联编辑（把名称变成输入框），不依赖 prompt（Electron 下 prompt 被禁用）。
-    modelSlotsEl.querySelectorAll(".llm-slot-rename").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.rename;
-        const slot = btn.closest(".llm-slot");
-        const nameEl = slot.querySelector(".llm-slot-name");
-        const p = configured.find(x => x.id === id);
-        if (!p || !nameEl || nameEl.querySelector("input")) return;
-        const current = getModelDisplayName(id) || p.label || id;
-        nameEl.innerHTML = "";
-        const input = document.createElement("input");
-        input.type = "text";
-        input.className = "llm-slot-name-input";
-        input.value = current;
-        input.setAttribute("data-i18n-ignore", "");
-        nameEl.appendChild(input);
-        input.focus(); input.select();
-        let committed = false;
-        const commit = (save) => {
-          if (committed) return;  // Enter 与 blur 会连续触发，只提交一次
-          committed = true;
-          const finalName = input.value;
-          if (save) setModelDisplayName(id, finalName);
-          renderModelSlots(cachedProviders, cachedLlm?.provider || "auto");
-          if (save) showFeedback(llmFeedback, finalName.trim() ? "已重命名" : "已恢复官方名");
-        };
-        input.addEventListener("keydown", (ev) => {
-          ev.stopPropagation();
-          if (ev.key === "Enter") { ev.preventDefault(); commit(true); }
-          else if (ev.key === "Escape") { ev.preventDefault(); commit(false); }
-        });
-        input.addEventListener("blur", () => commit(true), { once: true });
-        input.addEventListener("click", (ev) => ev.stopPropagation());
-      });
-    });
-    renderApiKeyRows();
-  }
-
   async function refreshProviderModels({ forceRefresh = false } = {}) {
     const requestId = ++modelCatalogRequestId;
     const provider = providerSelect?.value || "auto";
@@ -1379,8 +1279,8 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       cachedMinimax = minimax || { configured: false };
       if (agentNameInput) agentNameInput.value = data.agent_name || getAgentName() || defaultAgentName;
       refreshConfigSummary({ llm, minimax });
-      renderModelSlots(providers, llm.provider || "auto");
-      renderApiKeyRows();
+      renderProviderList();
+      renderProviderDetail();
       populateProviderSelect(providers, llm.provider || "auto");
       if (providerSelect && llm.provider) providerSelect.value = llm.provider;
       applyCustomProviderUI(llm);
@@ -1403,6 +1303,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       // 融合版：人格 / 浏览器模式 / 内置能力状态
       if (personaSelect && data.persona?.active) personaSelect.value = data.persona.active;
       if (browserModeSelect && data.browser?.mode) browserModeSelect.value = data.browser.mode;
+      if (localModelsToggle) localModelsToggle.checked = data.localModels?.enabled === true;
       renderBuiltinCapabilities(data);
     } catch {}
   }
@@ -1471,6 +1372,42 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
     } catch (err) {
       browserModeFeedback.textContent = err?.message || "切换失败";
       browserModeFeedback.style.color = "var(--err, #e55)";
+    }
+  });
+
+  // 本地模型（Ollama）开关：默认关；开启时才允许启动阶段探测/拉起本机 Ollama
+  localModelsToggle?.addEventListener("change", async () => {
+    const enabled = localModelsToggle.checked;
+    if (localModelsFeedback) {
+      localModelsFeedback.textContent = enabled ? "正在开启并扫描本机 Ollama…" : "正在关闭…";
+      localModelsFeedback.style.color = "";
+    }
+    localModelsToggle.disabled = true;
+    try {
+      const res = await fetch(`${API}/settings/local-models`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "保存失败");
+      localModelsToggle.checked = data.localModels?.enabled === true;
+      if (localModelsFeedback) {
+        localModelsFeedback.style.color = "var(--ok, #4caf50)";
+        localModelsFeedback.textContent = data.localModels?.enabled
+          ? (data.localModels?.ollamaInstalled
+              ? "已开启，已扫描本机 Ollama；本地模型可在「模型与 API Key」的自定义端点中使用"
+              : "已开启，但本机未检测到 Ollama（未安装不影响云端模型使用）")
+          : "已关闭，不再探测本机 Ollama";
+      }
+    } catch (err) {
+      localModelsToggle.checked = !enabled;
+      if (localModelsFeedback) {
+        localModelsFeedback.style.color = "var(--err, #e55)";
+        localModelsFeedback.textContent = err?.message || "保存失败";
+      }
+    } finally {
+      localModelsToggle.disabled = false;
     }
   });
 
@@ -1552,10 +1489,13 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   const saveMcpBtn = document.getElementById("settings-save-mcp");
   const mcpFeedback = document.getElementById("settings-mcp-feedback");
   const mcpCards = document.getElementById("mcp-cards");
+  const mcpDetail = document.getElementById("mcp-detail");
   const mcpAddBtn = document.getElementById("mcp-add-btn");
-  const mcpTemplateSelect = document.getElementById("mcp-template-select");
+  const mcpTemplateMenu = document.getElementById("mcp-template-menu");
+  const mcpSearch = document.getElementById("mcp-search");
+  const mcpDirtyEl = document.getElementById("mcp-dirty");
 
-  // MCP 预置模板（添加后可在卡片里改参数）
+  // 预置模板（添加后可在详情里改参数）。模板是唯一来源，添加菜单由它生成。
   const MCP_TEMPLATES = {
     custom:     { name: "自定义 Server", command: "node", args: ["/absolute/path/server.js"] },
     computer:   { name: "键鼠控制电脑", command: "npx", args: ["-y", "@mcp-server/computer-use"] },
@@ -1565,110 +1505,391 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
     mihome:     { name: "米家智能家居桥接", command: "npx", args: ["-y", "mihome-mcp"] },
   };
   const MCP_ICONS = { computer: "🖥", filesystem: "📁", sequential: "🧠", fetch: "🌐", mihome: "🏠", custom: "⚙" };
+  const MCP_BUILTIN_KEY = "__builtin__";
 
-  function readMcpServers() {
-    try {
-      const arr = JSON.parse(mcpServersJson?.value || "[]");
-      return Array.isArray(arr) ? arr : [];
-    } catch { return []; }
+  // 草稿是唯一数据源：列表、详情、JSON 文本框都从它渲染；
+  // 改动先落在草稿，点「应用配置并连接」才真正提交。
+  let mcpDraft = [];
+  let mcpStatusById = {};
+  let mcpBuiltIn = null;
+  let mcpSelectedId = null;
+  let mcpFilter = "";
+  let mcpDirty = false;
+
+  function setMcpDirty(dirty) {
+    mcpDirty = dirty;
+    if (mcpDirtyEl) mcpDirtyEl.hidden = !dirty;
   }
-  function writeMcpServers(servers) {
-    if (mcpServersJson) mcpServersJson.value = JSON.stringify(servers, null, 2);
-    renderMcpCards(servers);
+
+  // 后端返回的 envKeys 只是密钥引用，表单与提交都不需要，丢掉避免把旧引用带回去。
+  function toDraftServers(list) {
+    return (Array.isArray(list) ? list : []).map(({ envKeys, ...server }) => server);
   }
-  function renderMcpCards(servers = readMcpServers(), status = null) {
+
+  // 环境变量在草稿里按「行」编辑（允许暂时重名/空名），提交与写 JSON 时才收敛成对象。
+  function envPairs(server) {
+    if (!Array.isArray(server.__env)) server.__env = Object.entries(server.env || {});
+    return server.__env;
+  }
+
+  function serializeServer(server) {
+    const { __env, ...rest } = server;
+    const env = {};
+    for (const [name, value] of envPairs(server)) {
+      const key = String(name || "").trim();
+      if (key) env[key] = String(value ?? "");
+    }
+    return { ...rest, env };
+  }
+
+  function syncMcpJson() {
+    if (mcpServersJson) mcpServersJson.value = JSON.stringify(mcpDraft.map(serializeServer), null, 2);
+  }
+
+  function applyMcpStatus(status = {}) {
+    mcpStatusById = {};
+    const servers = Array.isArray(status.servers) ? status.servers : [];
+    for (const s of servers) mcpStatusById[s.id || s.name] = s;
+    mcpBuiltIn = status.builtInChrome || servers.find(s => s.builtIn) || null;
+  }
+
+  function mcpStatusOf(server, builtIn = false) {
+    const st = mcpStatusById[server.id] || {};
+    const tools = st.toolCount != null ? `${st.loadedToolCount || 0}/${st.toolCount} 工具` : "";
+    if (!builtIn && server.enabled === false) return { cls: "none", label: "已关闭", tools, error: "" };
+    const raw = st.status || "disconnected";
+    if (raw === "connected") return { cls: "ok", label: "已连接", tools, error: st.error || "" };
+    if (raw === "external") return { cls: "ok", label: "外部接管", tools, error: st.error || "" };
+    if (raw === "idle") return { cls: "none", label: "按需启动", tools, error: st.error || "" };
+    if (raw === "disabled") return { cls: "none", label: "已关闭", tools, error: st.error || "" };
+    return { cls: "err", label: st.error ? "连接失败" : "未连接", tools, error: st.error || "" };
+  }
+
+  function mcpIcon(server) {
+    const tplKey = server.id && MCP_TEMPLATES[server.id] ? server.id : "custom";
+    return MCP_ICONS[tplKey] || "⚙";
+  }
+
+  function mcpRowHtml(server, { builtIn = false } = {}) {
+    const key = builtIn ? MCP_BUILTIN_KEY : server.id;
+    const enabled = builtIn ? true : server.enabled !== false;
+    const st = mcpStatusOf(server, builtIn);
+    const sub = [builtIn ? "内置" : (server.transport || "stdio"), st.tools].filter(Boolean).join(" · ");
+    const name = server.name || server.id || "未命名 Server";
+    return `<div class="conn-row${key === mcpSelectedId ? " is-selected" : ""}${enabled ? "" : " is-off"}" data-mcp-id="${escapeHtml(key)}" role="option" tabindex="0" aria-selected="${key === mcpSelectedId}" title="${escapeHtml(name)} · ${escapeHtml(st.label)}">
+      <span class="conn-icon">${builtIn ? "🧭" : mcpIcon(server)}</span>
+      <span class="conn-row-main">
+        <span class="conn-row-name">${escapeHtml(name)}</span>
+        <span class="conn-row-sub">${escapeHtml(sub)}</span>
+      </span>
+      ${builtIn
+        ? '<span class="conn-badge is-none">内置</span>'
+        : `<button class="conn-switch${enabled ? " on" : ""}" data-act="toggle" type="button" role="switch" aria-checked="${enabled}" aria-label="启用 ${escapeHtml(name)}"></button>`}
+      <span class="conn-dot is-${st.cls}"></span>
+    </div>`;
+  }
+
+  function renderMcpList() {
     if (!mcpCards) return;
-    if (!servers.length) {
-      mcpCards.innerHTML = '<div class="mcp-card-empty">还没有 MCP Server，从下方选择一个模板添加，或展开「高级」直接编辑 JSON。</div>';
+    const keyword = mcpFilter.trim().toLowerCase();
+    const matches = (...values) => !keyword || values.some(v => String(v || "").toLowerCase().includes(keyword));
+    const rows = mcpDraft.filter(s => matches(s.name, s.id, s.command));
+    const parts = [];
+    if (rows.length) {
+      parts.push(`<div class="conn-list-group">已配置 · ${rows.length}</div>`);
+      parts.push(...rows.map(s => mcpRowHtml(s)));
+    }
+    if (mcpBuiltIn && matches(mcpBuiltIn.name, mcpBuiltIn.id)) {
+      parts.push('<div class="conn-list-group">内置</div>');
+      parts.push(mcpRowHtml(mcpBuiltIn, { builtIn: true }));
+    }
+    mcpCards.innerHTML = parts.length
+      ? parts.join("")
+      : `<div class="conn-empty">${mcpDraft.length ? "没有匹配的 Server" : "还没有 MCP Server，点右上角「＋ 添加」从模板开始。"}</div>`;
+  }
+
+  function envRowHtml(index, name = "", value = "") {
+    return `<div class="env-row" data-env-index="${index}">
+      <input class="d-input" data-env="name" type="text" spellcheck="false" placeholder="变量名" value="${escapeHtml(name)}">
+      <input class="d-input" data-env="value" type="text" spellcheck="false" placeholder="值（已保存显示 [configured]）" value="${escapeHtml(value)}">
+      <button class="env-del" data-act="env-del" type="button" aria-label="删除变量" title="删除变量">✕</button>
+    </div>`;
+  }
+
+  function renderMcpDetail({ animate = false } = {}) {
+    if (!mcpDetail) return;
+    if (mcpSelectedId === MCP_BUILTIN_KEY && mcpBuiltIn) {
+      const st = mcpStatusOf(mcpBuiltIn, true);
+      mcpDetail.innerHTML = `
+        <div class="d-head">
+          <span class="conn-icon lg">🧭</span>
+          <div class="d-title">
+            <div class="d-name">${escapeHtml(mcpBuiltIn.name || "内置 Server")}</div>
+            <div class="d-sub">${escapeHtml(mcpBuiltIn.id || "")} · 内置</div>
+          </div>
+          <span class="conn-badge is-${st.cls}">${escapeHtml(st.label)}</span>
+        </div>
+        ${st.error ? `<p class="d-error">${escapeHtml(st.error)}</p>` : ""}
+        <p class="d-note">这是随应用内置的 Server，由程序自动管理，不需要在这里配置或删除。</p>
+        ${st.tools ? `<p class="d-note">${escapeHtml(st.tools)}</p>` : ""}`;
+      if (animate) restartEnter(mcpDetail);
       return;
     }
-    const statusMap = {};
-    if (status && Array.isArray(status.servers)) {
-      for (const s of status.servers) statusMap[s.id || s.name] = s;
+    const server = mcpDraft.find(s => s.id === mcpSelectedId);
+    if (!server) {
+      mcpDetail.innerHTML = '<div class="conn-empty">左侧选择一个 Server</div>';
+      return;
     }
-    mcpCards.innerHTML = servers.map((s, i) => {
-      const enabled = s.enabled !== false;
-      const st = statusMap[s.id || s.name] || {};
-      const stLabel = !enabled ? "已关闭" : (st.status === "connected" ? "已连接" : st.status || "待连接");
-      const stClass = !enabled ? "off" : (st.status === "connected" ? "" : "err");
-      const tools = st.loadedToolCount != null ? `${st.loadedToolCount}/${st.toolCount || 0} 工具` : "";
-      const cmd = [s.command, ...(Array.isArray(s.args) ? s.args : [])].join(" ").trim();
-      const tplKey = s.id && MCP_TEMPLATES[s.id] ? s.id : "custom";
-      const icon = MCP_ICONS[tplKey] || "⚙";
-      return `<div class="mcp-card ${enabled ? "" : "mcp-disabled"}" data-idx="${i}">
-        <div class="mcp-card-head">
-          <div class="mcp-card-icon">${icon}</div>
-          <div class="mcp-card-title">
-            <div class="mcp-card-name">${escapeHtml(s.name || s.id || "未命名 Server")}</div>
-            <div class="mcp-card-sub">${escapeHtml((s.transport || "stdio") + (tools ? " · " + tools : ""))}</div>
-          </div>
-          <span class="mcp-card-status ${stClass}">${escapeHtml(stLabel)}</span>
-          <button class="mcp-switch ${enabled ? "on" : ""}" data-act="toggle" title="启用/关闭" type="button"></button>
+    const st = mcpStatusOf(server);
+    const envRows = envPairs(server);
+    mcpDetail.innerHTML = `
+      <div class="d-head">
+        <span class="conn-icon lg">${mcpIcon(server)}</span>
+        <div class="d-title">
+          <div class="d-name">${escapeHtml(server.name || server.id)}</div>
+          <div class="d-sub">${escapeHtml(server.id)} · ${escapeHtml(server.transport || "stdio")}${st.tools ? " · " + escapeHtml(st.tools) : ""}</div>
         </div>
-        <div class="mcp-card-body">
-          <span>▸ ${escapeHtml(cmd || "—")}</span>
+        <span class="conn-badge is-${st.cls}">${escapeHtml(st.label)}</span>
+      </div>
+      ${st.error ? `<p class="d-error">${escapeHtml(st.error)}</p>` : ""}
+      <div class="d-grid">
+        <label class="d-label" for="mcp-f-name">名称</label>
+        <input class="d-input" id="mcp-f-name" data-field="name" type="text" value="${escapeHtml(server.name || "")}">
+        <label class="d-label" for="mcp-f-command">命令</label>
+        <input class="d-input" id="mcp-f-command" data-field="command" type="text" spellcheck="false" value="${escapeHtml(server.command || "")}">
+        <label class="d-label align-start" for="mcp-f-args">参数</label>
+        <textarea class="d-textarea" id="mcp-f-args" data-field="args" rows="3" spellcheck="false" placeholder="每行一个参数">${escapeHtml((server.args || []).join("\n"))}</textarea>
+        <label class="d-label" for="mcp-f-cwd">工作目录</label>
+        <input class="d-input" id="mcp-f-cwd" data-field="cwd" type="text" spellcheck="false" value="${escapeHtml(server.cwd || "")}" placeholder="留空用默认">
+        <label class="d-label" for="mcp-f-timeout">超时 (ms)</label>
+        <input class="d-input" id="mcp-f-timeout" data-field="timeoutMs" type="number" min="1000" max="300000" step="1000" value="${escapeHtml(server.timeoutMs ?? 60000)}">
+        <label class="d-label align-start" for="mcp-f-tools">允许的工具</label>
+        <textarea class="d-textarea" id="mcp-f-tools" data-field="allowedTools" rows="2" spellcheck="false" placeholder="留空 = 允许全部工具">${escapeHtml((server.allowedTools || []).join("\n"))}</textarea>
+        <span class="d-label align-start">环境变量</span>
+        <div class="env-rows">
+          ${envRows.map(([name, value], i) => envRowHtml(i, name, value)).join("")}
+          <button class="d-btn ghost" data-act="env-add" type="button">＋ 添加变量</button>
         </div>
-        <div class="mcp-card-actions">
-          <button data-act="edit" type="button">编辑</button>
-          <button class="mcp-del" data-act="del" type="button">删除</button>
-        </div>
-      </div>`;
-    }).join("");
+        <span class="d-label">选项</span>
+        <label class="d-check"><input type="checkbox" data-field="allowAutonomousReadOnly" ${server.allowAutonomousReadOnly ? "checked" : ""}>允许 Agent 自主调用只读工具</label>
+      </div>
+      <div class="d-actions">
+        <button class="d-btn danger" data-act="del" type="button">删除这个 Server</button>
+      </div>
+      <p class="d-note">改动先暂存在这里，点下方「应用配置并连接」后才会写入并重连。</p>`;
+    if (animate) restartEnter(mcpDetail);
   }
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function setMcpDraft(servers, { dirty = false } = {}) {
+    mcpDraft = toDraftServers(servers);
+    const stillThere = mcpDraft.some(s => s.id === mcpSelectedId);
+    if (!stillThere && mcpSelectedId !== MCP_BUILTIN_KEY) {
+      mcpSelectedId = mcpDraft[0]?.id || (mcpBuiltIn ? MCP_BUILTIN_KEY : null);
+    }
+    syncMcpJson();
+    setMcpDirty(dirty);
+    renderMcpList();
+    renderMcpDetail();
   }
 
-  // 卡片事件委托
-  if (mcpCards) {
-    mcpCards.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-act]");
-      if (!btn) return;
-      const card = btn.closest(".mcp-card");
-      const idx = Number(card?.dataset.idx);
-      const act = btn.dataset.act;
-      const servers = readMcpServers();
-      if (!servers[idx]) return;
-      if (act === "toggle") {
-        servers[idx].enabled = servers[idx].enabled === false;
-        writeMcpServers(servers);
-      } else if (act === "del") {
-        servers.splice(idx, 1);
-        writeMcpServers(servers);
-      } else if (act === "edit") {
-        const d = document.getElementById("mcp-json-details");
-        if (d) d.open = true;
-        mcpServersJson?.focus();
+  function currentMcpServer() {
+    return mcpDraft.find(s => s.id === mcpSelectedId) || null;
+  }
+
+  function applyMcpField(target) {
+    const server = currentMcpServer();
+    const field = target.dataset.field;
+    if (!server || !field) return;
+    if (field === "args" || field === "allowedTools") {
+      server[field] = target.value.split("\n").map(v => v.trim()).filter(Boolean);
+    } else if (field === "timeoutMs") {
+      const raw = target.value.trim();
+      const n = Number(raw);
+      // 留空时回到默认 60s，避免把 0 交给后端（后端要求 1000–300000）
+      server.timeoutMs = raw && Number.isFinite(n) ? Math.round(n) : 60000;
+    } else if (field === "allowAutonomousReadOnly") {
+      server.allowAutonomousReadOnly = target.checked;
+    } else {
+      server[field] = target.value;
+    }
+    syncMcpJson();
+    setMcpDirty(true);
+    renderMcpList(); // 列表摘要跟着变；详情不重绘，避免打断输入
+  }
+
+  function applyEnvInput(target) {
+    const server = currentMcpServer();
+    const row = target.closest(".env-row");
+    if (!server || !row) return;
+    const index = Number(row.dataset.envIndex);
+    const pairs = envPairs(server);
+    const current = pairs[index];
+    if (!current) return;
+    pairs[index] = target.dataset.env === "name"
+      ? [target.value, current[1]]
+      : [current[0], target.value];
+    syncMcpJson();
+    setMcpDirty(true);
+  }
+
+  function toggleMcpEnabled(id) {
+    const server = mcpDraft.find(s => s.id === id);
+    if (!server) return;
+    server.enabled = server.enabled === false;
+    syncMcpJson();
+    setMcpDirty(true);
+    renderMcpList();
+    renderMcpDetail();
+  }
+
+  function uniqueMcpId(base) {
+    const taken = new Set(mcpDraft.map(s => s.id));
+    if (!taken.has(base)) return base;
+    for (let i = 2; i < 100; i += 1) {
+      if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+    }
+    return `${base}-${Date.now()}`;
+  }
+
+  function addMcpFromTemplate(key) {
+    const tpl = MCP_TEMPLATES[key] || MCP_TEMPLATES.custom;
+    const id = uniqueMcpId(key === "custom" ? `custom-${Date.now()}` : key);
+    mcpDraft.push({
+      id,
+      name: tpl.name,
+      enabled: true,
+      transport: "stdio",
+      command: tpl.command,
+      args: [...tpl.args],
+      cwd: "",
+      env: {},
+      allowedTools: [],
+      allowAutonomousReadOnly: false,
+      timeoutMs: 60000,
+    });
+    mcpSelectedId = id;
+    syncMcpJson();
+    setMcpDirty(true);
+    renderMcpList();
+    renderMcpDetail({ animate: true });
+    showFeedback(mcpFeedback, "已添加，点「应用配置并连接」后生效");
+  }
+
+  function renderMcpTemplateMenu() {
+    if (!mcpTemplateMenu) return;
+    mcpTemplateMenu.innerHTML = Object.entries(MCP_TEMPLATES).map(([key, tpl]) =>
+      `<button type="button" data-template="${escapeHtml(key)}"><b>${escapeHtml(tpl.name)}</b><small>${escapeHtml([tpl.command, ...tpl.args].join(" "))}</small></button>`
+    ).join("");
+  }
+
+  function closeMcpTemplateMenu() {
+    if (!mcpTemplateMenu || mcpTemplateMenu.hidden) return;
+    mcpTemplateMenu.hidden = true;
+    mcpAddBtn?.setAttribute("aria-expanded", "false");
+  }
+
+  // ── 事件 ────────────────────────────────────────────────────────────────
+  mcpCards?.addEventListener("click", (e) => {
+    const row = e.target.closest(".conn-row[data-mcp-id]");
+    if (!row) return;
+    const key = row.dataset.mcpId;
+    if (e.target.closest('button[data-act="toggle"]')) {
+      toggleMcpEnabled(key);
+      return;
+    }
+    mcpSelectedId = key;
+    renderMcpList();
+    renderMcpDetail({ animate: true });
+  });
+  mcpCards?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("button")) return;
+    const row = e.target.closest(".conn-row[data-mcp-id]");
+    if (!row) return;
+    e.preventDefault();
+    row.click();
+  });
+
+  mcpDetail?.addEventListener("input", (e) => {
+    if (e.target.dataset.field) applyMcpField(e.target);
+    else if (e.target.dataset.env) applyEnvInput(e.target);
+  });
+  mcpDetail?.addEventListener("change", (e) => {
+    if (e.target.dataset.field) applyMcpField(e.target);
+  });
+  mcpDetail?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const server = currentMcpServer();
+    if (!server) return;
+    const act = btn.dataset.act;
+    if (act === "del") {
+      const index = mcpDraft.findIndex(s => s.id === server.id);
+      mcpDraft.splice(index, 1);
+      mcpSelectedId = mcpDraft[index]?.id || mcpDraft[index - 1]?.id || (mcpBuiltIn ? MCP_BUILTIN_KEY : null);
+      syncMcpJson();
+      setMcpDirty(true);
+      renderMcpList();
+      renderMcpDetail({ animate: true });
+      showFeedback(mcpFeedback, "已从草稿移除，点「应用配置并连接」后生效");
+    } else if (act === "env-add") {
+      envPairs(server).push(["", ""]);
+      setMcpDirty(true);
+      renderMcpDetail();
+    } else if (act === "env-del") {
+      const row = btn.closest(".env-row");
+      const index = Number(row?.dataset.envIndex);
+      if (Number.isInteger(index)) envPairs(server).splice(index, 1);
+      syncMcpJson();
+      setMcpDirty(true);
+      renderMcpDetail();
+    }
+  });
+
+  mcpAddBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!mcpTemplateMenu) return;
+    const next = mcpTemplateMenu.hidden;
+    mcpTemplateMenu.hidden = !next;
+    mcpAddBtn.setAttribute("aria-expanded", String(next));
+  });
+  mcpTemplateMenu?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-template]");
+    if (!btn) return;
+    closeMcpTemplateMenu();
+    addMcpFromTemplate(btn.dataset.template);
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".conn-add")) closeMcpTemplateMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMcpTemplateMenu();
+  });
+
+  mcpSearch?.addEventListener("input", () => {
+    mcpFilter = mcpSearch.value || "";
+    renderMcpList();
+  });
+
+  // JSON 文本框是草稿的另一种编辑方式：解析成功就回填草稿，失败只提示、不清空。
+  mcpServersJson?.addEventListener("input", () => {
+    try {
+      const parsed = JSON.parse(mcpServersJson.value || "[]");
+      if (!Array.isArray(parsed)) throw new Error(t("dynamic.mcpJsonTopLevel"));
+      mcpDraft = toDraftServers(parsed);
+      if (!mcpDraft.some(s => s.id === mcpSelectedId) && mcpSelectedId !== MCP_BUILTIN_KEY) {
+        mcpSelectedId = mcpDraft[0]?.id || (mcpBuiltIn ? MCP_BUILTIN_KEY : null);
       }
-    });
-  }
-  if (mcpAddBtn) {
-    mcpAddBtn.addEventListener("click", () => {
-      const key = mcpTemplateSelect?.value || "custom";
-      const tpl = MCP_TEMPLATES[key] || MCP_TEMPLATES.custom;
-      const servers = readMcpServers();
-      const id = key === "custom" ? `custom-${Date.now()}` : key;
-      servers.push({
-        id,
-        name: tpl.name,
-        enabled: true,
-        transport: "stdio",
-        command: tpl.command,
-        args: [...tpl.args],
-        env: {},
-        allowedTools: [],
-        allowAutonomousReadOnly: false,
-        timeoutMs: 60000,
-      });
-      writeMcpServers(servers);
-      showFeedback(mcpFeedback, "已添加，记得点「应用配置并连接」生效", false);
-    });
-  }
-  // textarea 手动编辑时，实时同步回卡片
-  if (mcpServersJson) {
-    mcpServersJson.addEventListener("input", () => renderMcpCards(readMcpServers()));
-  }
+      setMcpDirty(true);
+      renderMcpList();
+      renderMcpDetail();
+      showFeedback(mcpFeedback, "");
+    } catch (error) {
+      showFeedback(mcpFeedback, t("format.jsonError", { error: error.message }), true);
+    }
+  });
+
+  renderMcpTemplateMenu();
 
   function renderMcpStatus(status = {}) {
     if (!mcpStatus) return;
@@ -1685,13 +1906,17 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
     }).join("\n");
   }
 
-  async function loadMcpSettings() {
+  // 同一会话内切到别的 tab 再切回来时，不覆盖未保存的草稿。
+  async function loadMcpSettings({ force = false } = {}) {
+    if (mcpDirty && !force) {
+      showFeedback(mcpFeedback, "有未保存的更改，已保留当前编辑内容", true);
+      return;
+    }
     try {
       const data = await fetch(`${API}/settings/mcp`).then(r => r.json());
       if (!data.ok) throw new Error(data.error || "读取失败");
-      const servers = (data.mcp?.servers || []).map(({ envKeys, ...server }) => server);
-      if (mcpServersJson) mcpServersJson.value = JSON.stringify(servers, null, 2);
-      renderMcpCards(servers, data.status);
+      applyMcpStatus(data.status);
+      setMcpDraft(data.mcp?.servers || [], { dirty: false });
       renderMcpStatus(data.status);
     } catch (error) {
       if (mcpStatus) mcpStatus.textContent = error?.message || "读取 MCP 设置失败";
@@ -1718,9 +1943,8 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "保存失败");
-        const publicServers = (data.mcp?.servers || []).map(({ envKeys, ...server }) => server);
-        if (mcpServersJson) mcpServersJson.value = JSON.stringify(publicServers, null, 2);
-        renderMcpCards(publicServers, data.status);
+        applyMcpStatus(data.status);
+        setMcpDraft(data.mcp?.servers || [], { dirty: false });
         renderMcpStatus(data.status);
         showFeedback(mcpFeedback, t("format.mcpToolsLoaded", { count: data.status?.toolCount || 0 }));
       } catch (error) {
@@ -1730,7 +1954,6 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       }
     });
   }
-
   // ══════════════════════════════════════════════════════════════════════
   // 米家智能家居
   // ══════════════════════════════════════════════════════════════════════
@@ -2894,6 +3117,7 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
   }
 
   function closeSettings() {
+    setMcpDirty(false); // 关闭设置即放弃未保存的 MCP 草稿
     settingsOpenRequestId += 1;
     void flushPendingAutosaves();
     updateSecretVisibility(mapKeyInput, mapKeyToggle, false, "Web 端 Key");

@@ -90,9 +90,9 @@ function readEnabledVoices() {
   } catch { return [] }
 }
 
-export function isFxEnabledForVoice(voiceId) {
-  if (!voiceId) return false
-  return readEnabledVoices().includes(voiceId)
+// 机器人音效为白龙马遗留功能，已从界面移除并永久停用（保留导出以兼容旧调用方）。
+export function isFxEnabledForVoice(_voiceId) {
+  return false
 }
 
 export function setFxEnabledForVoice(voiceId, on) {

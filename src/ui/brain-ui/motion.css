@@ -1,0 +1,116 @@
+/* ============================================================================
+ * motion.css — 统一动效 token + 设置弹窗 / 右侧快捷栏的过渡实现
+ * ----------------------------------------------------------------------------
+ * 现状问题：transition 散落 33 个文件、时长与缓动各写各的（0.15s / .22s / 0.28s /
+ * cubic-bezier(0.34,1.4,0.5,1) 混用），结果是「有的地方硬切、有的地方弹过头」。
+ *
+ * 本文件只做两件事：
+ *  1) 定义 4 档时长 + 3 条缓动曲线 + 按压比例，后续所有过渡只引用 token；
+ *  2) 把「设置弹窗」和「右侧快捷栏」这两个用户明确要求改的表面的过渡统一起来。
+ *
+ * 缓动语义：
+ *   --mo-out   进场 / 展开：先快后慢，停得干净
+ *   --mo-io    位移 / 尺寸变化：两端缓
+ *   --mo-over  需要一点弹性的强调（开关滑块、选中指示）
+ * 按压统一 --mo-press，避免各处 scale(0.94) ~ scale(0.98) 不一致。
+ *
+ * 降级：prefers-reduced-motion 下，设置弹窗与快捷栏内所有动画/过渡直接关闭，
+ * 不做「慢放」这种半吊子降级。
+ * ============================================================================ */
+
+:root {
+  --mo-1: 120ms; /* 即时反馈：按压、悬停 */
+  --mo-2: 200ms; /* 列表项、徽标、颜色 */
+  --mo-3: 320ms; /* 面板展开、详情切换 */
+  --mo-4: 480ms; /* 大面积入场 */
+
+  --mo-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mo-io: cubic-bezier(0.6, 0, 0.2, 1);
+  --mo-over: cubic-bezier(0.34, 1.4, 0.5, 1);
+
+  --mo-press: 0.97;
+  --mo-rise: 6px;
+}
+
+@keyframes mo-fade-rise {
+  from { opacity: 0; transform: translateY(var(--mo-rise)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes mo-modal-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 设置弹窗 ─────────────────────────────────────────────────────────────── */
+.settings-overlay:not([hidden]) .settings-modal {
+  animation: mo-modal-in var(--mo-3) var(--mo-out) both;
+}
+/* tab 切换：淡入 + 轻微上移，不做大幅滑动（内容区有滚动，大位移会晕） */
+.settings-tab.active {
+  animation: mo-fade-rise var(--mo-3) var(--mo-out) both;
+}
+.settings-nav-item {
+  transition:
+    transform var(--mo-2) var(--mo-out),
+    border-color var(--mo-2) linear,
+    box-shadow var(--mo-2) linear,
+    background var(--mo-2) linear,
+    color var(--mo-2) linear;
+}
+.settings-nav-item:active { transform: scale(var(--mo-press)); }
+/* 折叠区展开：内容淡入，summary 箭头不再硬切 */
+.settings-advanced-details[open] > *:not(summary) {
+  animation: mo-fade-rise var(--mo-3) var(--mo-out) both;
+}
+
+/* ── 右侧快捷栏 ───────────────────────────────────────────────────────────── */
+.ella-rail {
+  transition:
+    width var(--mo-3) var(--mo-out),
+    padding var(--mo-3) var(--mo-out),
+    border-radius var(--mo-3) var(--mo-out),
+    opacity var(--mo-2) linear;
+}
+/* 折叠态只有 38px 宽：标题与图钉先隐藏，展开时再淡入，避免被裁成半个字 */
+.ella-rail-title,
+.ella-rail-pin {
+  opacity: 0;
+  transition: opacity var(--mo-2) linear;
+}
+.ella-rail.expanded .ella-rail-title,
+.ella-rail.expanded .ella-rail-pin { opacity: 1; }
+/* 展开时内容自上而下错峰进场（每档 30ms），折叠时直接跟随宽度收拢 */
+.ella-rail.expanded .ella-rail-body > * {
+  animation: mo-fade-rise var(--mo-3) var(--mo-out) both;
+}
+.ella-rail.expanded .ella-rail-body > *:nth-child(2) { animation-delay: 30ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(3) { animation-delay: 60ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(4) { animation-delay: 90ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(5) { animation-delay: 120ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(6) { animation-delay: 150ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(7) { animation-delay: 180ms; }
+.ella-rail.expanded .ella-rail-body > *:nth-child(n + 8) { animation-delay: 210ms; }
+
+.ella-rail-shortcut,
+.ella-rail-toggle,
+.ella-rail-pin,
+.ella-rail-menu button {
+  transition:
+    background-color var(--mo-1) linear,
+    color var(--mo-1) linear,
+    transform var(--mo-1) var(--mo-out);
+}
+.ella-rail button:active { transform: scale(var(--mo-press)); }
+.ella-rail-menu {
+  animation: mo-fade-rise var(--mo-2) var(--mo-out) both;
+}
+
+/* ── 降级：关闭动效，而不是放慢 ──────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .settings-overlay *,
+  .ella-rail-dock * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

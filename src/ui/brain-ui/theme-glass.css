@@ -42,9 +42,10 @@ body.light {
 }
 
 /* ── 右侧停靠栏：默认折叠，鼠标靠近或点击展开 ── */
+/* 悬浮触发区收窄到只看折叠胶囊本身，避免鼠标经过右侧面板边缘就误展开挡住右栏内容 */
 .ella-rail-dock {
   position: fixed; right: 0; top: 50%; transform: translateY(-50%);
-  width: 80px; height: 420px; z-index: 70; pointer-events: none;
+  width: 46px; height: 300px; z-index: 70; pointer-events: none;
 }
 .ella-rail-hover-zone {
   position: absolute; inset: 0; pointer-events: auto;
@@ -66,7 +67,7 @@ body.light {
   color-scheme: dark;
 }
 .ella-rail.expanded {
-  width: 250px; align-items: stretch; padding: 10px; gap: 8px;
+  width: 232px; align-items: stretch; padding: 10px; gap: 8px;
   border-radius: 18px;
 }
 .ella-rail button,
@@ -228,8 +229,6 @@ body .ella-rail-menu button {
 }
 .about-ref-link:hover { border-bottom-color: currentColor; }
 .ella-rail-pin.active { background: var(--ella-glass-hover) !important; color: var(--ella-glass-accent) !important; }
-.llm-slot.unconfigured { opacity: .68; }
-.llm-slot.unconfigured .llm-slot-state { color: var(--ella-glass-accent); }
 .ws-cwd-bar {
   padding: 6px 12px; font-size: 10.5px; line-height: 1.4;
   color: var(--ella-glass-dim, var(--ink2));
@@ -238,7 +237,7 @@ body .ella-rail-menu button {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* ── 设置页：分组导航 / 折叠高级区 / API Key 管理 ── */
+/* ── 设置页：分组导航 / 折叠高级区 ── */
 .settings-nav-group {
   padding: 12px 12px 4px; font-size: 10px; font-weight: 700; letter-spacing: .08em;
   color: var(--ella-glass-dim, var(--dim)); text-transform: uppercase;
@@ -258,50 +257,3 @@ body .ella-rail-menu button {
 .settings-advanced-details[open] summary { margin-bottom: 10px; }
 .settings-advanced-details .settings-section { padding: 0; border: 0; background: transparent; }
 
-.apikey-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.apikey-row {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 9px 11px; border-radius: 12px;
-  background: var(--ella-glass-input, transparent);
-  border: 1px solid var(--ella-glass-border, var(--line));
-  color: var(--ella-glass-ink, var(--ink));
-}
-.apikey-row.active { border-color: var(--ella-glass-accent); background: var(--ella-glass-hover); }
-.apikey-icon { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; font-size: 15px; border-radius: 9px; background: var(--ella-glass-bg); }
-.apikey-meta { flex: 0 1 118px; min-width: 104px; }
-.apikey-name { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--ella-glass-ink, var(--ink)); }
-.apikey-sub { font-size: 10.5px; color: var(--ella-glass-dim, var(--dim)); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.apikey-badge { font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
-.apikey-badge.active { background: var(--ella-glass-accent); color: #fff; }
-.apikey-badge.ok { background: rgba(52, 211, 153, .18); color: #16a34a; }
-.apikey-badge.none { background: var(--ella-glass-border); color: var(--ella-glass-dim); }
-.apikey-input-wrap { position: relative; flex: 1 1 150px; min-width: 140px; }
-.apikey-input {
-  width: 100%; height: 32px; padding: 0 34px 0 10px; border-radius: 8px;
-  background: var(--ella-glass-input); color: var(--ella-glass-ink);
-  border: 1px solid var(--ella-glass-input-border); font-size: 12px; outline: none;
-  color-scheme: inherit;
-}
-.apikey-input:focus { border-color: var(--ella-glass-accent); }
-.apikey-eye {
-  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
-  width: 26px; height: 26px; border: 0 !important; background: transparent !important;
-  color: var(--ella-glass-dim) !important; cursor: pointer; font-size: 13px; border-radius: 6px;
-}
-.apikey-eye:hover { background: var(--ella-glass-hover) !important; }
-.apikey-row button.apikey-save,
-.apikey-row button.apikey-use {
-  height: 32px; padding: 0 9px; border-radius: 8px; cursor: pointer; font-size: 11.5px; font-weight: 600;
-  color: var(--ella-glass-ink) !important;
-  background: var(--ella-glass-bg) !important;
-  border: 1px solid var(--ella-glass-input-border) !important;
-  white-space: nowrap;
-}
-.apikey-row button.apikey-save:hover,
-.apikey-row button.apikey-use:hover:not(:disabled) { background: var(--ella-glass-hover) !important; }
-.apikey-row button.apikey-use:not(:disabled) { background: var(--ella-glass-accent) !important; color: var(--ella-glass-accent-ink) !important; border-color: transparent !important; }
-.apikey-row button.apikey-use:disabled { opacity: .4; cursor: not-allowed; }
-@media (max-width: 720px) {
-  .apikey-row { align-items: stretch; }
-  .apikey-input-wrap { flex: 1 1 100%; }
-}

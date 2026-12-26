@@ -63,6 +63,23 @@ body.music-mode .music-color-backdrop {
 }
 .music-color-backdrop.use-wallpaper .mcb-blob,
 .music-color-backdrop.use-wallpaper .mcb-grain { display: none; }
+/* 取色默认关闭：关闭时 JS 给层加 hidden，这里保证彻底不渲染 */
+.music-color-backdrop[hidden] { display: none !important; opacity: 0 !important; }
+
+/* 右栏（#panel-l2）在模块较多 / 音乐面板展开时整体可滚动，
+   避免底部卡片被 fixed 下边界裁掉且无法滚动。 */
+#panel-l2 {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding: 2px 6px 18px !important;
+  scrollbar-width: thin;
+}
+#panel-l2::-webkit-scrollbar { width: 6px; }
+#panel-l2::-webkit-scrollbar-thumb {
+  background: rgba(127, 140, 160, 0.35);
+  border-radius: 3px;
+}
 
 .mcb-blob {
   position: absolute;

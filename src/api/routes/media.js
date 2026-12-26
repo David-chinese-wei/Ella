@@ -69,6 +69,23 @@ function resolveMediaPath(res, root, filePath, { allowRoot = true } = {}) {
 }
 
 export async function handleMediaRoutes(req, res, url) {
+  // 正在播放曲目的在线补充信息：封面 + 同步歌词（按曲名/歌手/专辑缓存）
+  if (req.method === 'GET' && url.pathname === '/media/music-meta') {
+    try {
+      const { lookupMusicMeta } = await import('../../music-enrich.js')
+      const meta = await lookupMusicMeta({
+        title: url.searchParams.get('title') || '',
+        artist: url.searchParams.get('artist') || '',
+        album: url.searchParams.get('album') || '',
+        duration: Number(url.searchParams.get('duration') || 0),
+      })
+      jsonResponse(res, 200, { ok: true, ...meta })
+    } catch (e) {
+      jsonResponse(res, 200, { ok: false, error: String(e?.message || e) })
+    }
+    return true
+  }
+
   // 系统正在播放（Windows SMTC）：供左栏音乐面板轮询展示真实曲目。
   // getWindowsMusicStatus 每次会起一次 PowerShell，前端须 2~3 秒轮询，不要更密。
   if (req.method === 'GET' && url.pathname === '/media/system-now-playing') {

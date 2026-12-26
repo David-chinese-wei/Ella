@@ -7237,62 +7237,6 @@ body.typhoon-mode .console > #voice-panel .voice-transcript { flex: 1; max-width
   #chat-messages .msg-thinking { max-width: 85%; }
 }
 
-/* ── LLM 模型卡槽（多厂商，参考 OpenCode/TRAE）── */
-#llm-model-slots-section .llm-slot-hint { font-size: 11px; color: var(--dim); font-weight: 400; }
-.llm-model-slots {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-}
-.llm-slot {
-  box-sizing: border-box; min-width: 0;
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; text-align: left;
-  border-radius: 13px;
-  border: 1px solid var(--lg-rim-soft, var(--line-strong));
-  background: var(--lg-tint, color-mix(in srgb, var(--panel-raised) 50%, transparent));
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  backdrop-filter: blur(12px) saturate(160%);
-  box-shadow: var(--lg-inset, none);
-  color: var(--ink); cursor: pointer;
-  transition: border-color .18s ease, background .18s ease, transform .12s ease;
-}
-.llm-slot:hover { border-color: color-mix(in srgb, var(--cool) 45%, var(--line-strong)); transform: translateY(-1px); }
-.llm-slot.active {
-  border-color: color-mix(in srgb, var(--cool) 60%, transparent);
-  background: color-mix(in srgb, var(--cool) 14%, var(--lg-tint, transparent));
-}
-.llm-slot-icon {
-  font-size: 20px; width: 36px; height: 36px; flex: 0 0 36px;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--cool) 10%, transparent);
-  border: 1px solid var(--lg-rim-soft, transparent);
-}
-.llm-slot-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.llm-slot-name {
-  font-size: 12px; font-weight: 600; color: var(--ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.llm-slot-name em { font-style: normal; font-weight: 400; font-size: 10px; color: var(--cool); }
-.llm-slot-model {
-  font-size: 10.5px; color: var(--dim); font-family: "JetBrains Mono", ui-monospace, monospace;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.llm-slot-state { flex: 0 0 auto; font-size: 10px; color: var(--dim); }
-.llm-slot.active .llm-slot-state { color: var(--cool); font-weight: 600; }
-@media (max-width: 560px) { .llm-model-slots { grid-template-columns: 1fr; } }
-.llm-slot-rename {
-  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 7px;
-  border: 1px solid var(--lg-rim-soft, var(--line-strong));
-  background: color-mix(in srgb, var(--panel-raised) 50%, transparent);
-  color: var(--dim); font-size: 12px; cursor: pointer; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-}
-.llm-slot-rename:hover { color: var(--cool); border-color: var(--cool); }
-.llm-slot-name-input {
-  width: 100%; max-width: 130px; font: inherit; font-size: 12px; font-weight: 600;
-  color: var(--ink); background: var(--panel-raised);
-  border: 1px solid var(--cool); border-radius: 6px; padding: 2px 5px; outline: none;
-}
 
 /* ── Codex 式思考强度紫色进度条（紧凑液态玻璃，仅替换原下拉框）── */
 .thinking-slider-hint { font-size: 10.5px; font-weight: 400; color: var(--dim); }

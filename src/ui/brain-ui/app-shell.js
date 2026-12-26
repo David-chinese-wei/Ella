@@ -399,15 +399,17 @@ const createSettingsModal = () => `
               <span class="settings-config-dot" id="settings-cfg-llm-dot"></span>
             </div>
           </div>
-          <div class="settings-section">
-            <div class="settings-section-label">API Key 管理 <span class="llm-slot-hint">· 每个厂商独立保存，可同时配置多个</span></div>
-            <p class="settings-hint">想接入第二个模型？直接在对应厂商行填入它的 API Key 并点「保存」，无需删除已有 Key。保存后即可在下方模型卡槽或右侧快捷栏一键切换。</p>
-            <div class="apikey-list" id="apikey-list"></div>
+          <div class="settings-section conn">
+            <div class="conn-head">
+              <div class="settings-section-label">模型与 API Key</div>
+              <span class="conn-count" id="prov-count"></span>
+            </div>
+            <p class="settings-hint">左边选厂商，右边填 Key。已配置的厂商都能随时切换，不用删掉旧的。</p>
+            <div class="conn-split">
+              <div class="conn-list" id="prov-list" role="listbox" aria-label="模型厂商"></div>
+              <div class="conn-detail" id="prov-detail"></div>
+            </div>
             <span class="settings-feedback" id="apikey-feedback"></span>
-          </div>
-          <div class="settings-section" id="llm-model-slots-section" style="display:none;">
-            <div class="settings-section-label">模型卡槽 <span class="llm-slot-hint">· 点击卡片切换当前使用模型</span></div>
-            <div class="llm-model-slots" id="llm-model-slots"></div>
           </div>
           <details class="settings-advanced-details">
             <summary>高级 · API 格式、模型目录与自定义端点</summary>
@@ -514,6 +516,18 @@ const createSettingsModal = () => `
               </div>
             </div>
             <span class="settings-feedback" id="settings-thinking-feedback"></span>
+          </div>
+          <div class="settings-section">
+            <div class="settings-section-label">本地模型 · Ollama</div>
+            <p class="settings-hint">默认关闭：Ella 启动时不会探测或拉起本机 Ollama（避免常驻占用数 GB 内存）。开启后才会连接本地 Ollama，需要本机已安装并运行 Ollama；未安装不影响云端 API 使用。</p>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-local-models-toggle">启用本地模型（Ollama）</label>
+              <label class="settings-toggle">
+                <input type="checkbox" id="settings-local-models-toggle">
+                <span class="settings-toggle-track"></span>
+              </label>
+            </div>
+            <span class="settings-feedback" id="settings-local-models-feedback"></span>
           </div>
         </div>
 
@@ -777,36 +791,6 @@ const createSettingsModal = () => `
                 边合成边播放，回复更快出声（默认开）
               </label>
             </div>
-            <div class="settings-row">
-              <label class="settings-label" for="tts-fx-toggle">机器人音效</label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--ink2);">
-                <input type="checkbox" id="tts-fx-toggle" />
-                给当前声音叠加混响 / 机械质感（默认关）
-              </label>
-            </div>
-            <div id="tts-fx-lock" style="display:none;flex-direction:column;align-items:stretch;gap:6px;padding:8px 0 4px;">
-              <p class="settings-hint" style="margin:0;color:#e0a64d;">机器人音效需要付费，这是维持这个项目动力，请联系作者索要密码</p>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <input class="settings-input" type="text" id="tts-fx-pw" placeholder="输入密码解锁" style="flex:1;">
-                <button class="settings-save-btn" id="tts-fx-unlock" type="button" style="padding:4px 14px;font-size:12px;">解锁</button>
-              </div>
-              <span id="tts-fx-unlock-msg" style="font-size:11px;color:var(--ink2);"></span>
-            </div>
-            <div id="tts-fx-sliders" style="display:none;flex-direction:column;gap:7px;padding:8px 0 4px;">
-              <div class="tts-fx-srow"><label for="tts-fx-wet">混响</label><input type="range" id="tts-fx-wet" min="0" max="2" step="0.01"><span id="tts-fx-wet-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-reverbSeconds">混响长度</label><input type="range" id="tts-fx-reverbSeconds" min="0.2" max="3.5" step="0.1"><span id="tts-fx-reverbSeconds-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-driveMix">失真 / 重量</label><input type="range" id="tts-fx-driveMix" min="0" max="2" step="0.01"><span id="tts-fx-driveMix-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-metallic">金属感</label><input type="range" id="tts-fx-metallic" min="0" max="2" step="0.01"><span id="tts-fx-metallic-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-ring">机器人感</label><input type="range" id="tts-fx-ring" min="0" max="2" step="0.01"><span id="tts-fx-ring-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-chorus">合成厚度</label><input type="range" id="tts-fx-chorus" min="0" max="2" step="0.01"><span id="tts-fx-chorus-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-metallicFeedback">金属共振</label><input type="range" id="tts-fx-metallicFeedback" min="0" max="0.92" step="0.01"><span id="tts-fx-metallicFeedback-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-metallicDelayMs">金属音调</label><input type="range" id="tts-fx-metallicDelayMs" min="2" max="20" step="0.5"><span id="tts-fx-metallicDelayMs-val"></span></div>
-              <div class="tts-fx-srow"><label for="tts-fx-ringHz">机器人音调</label><input type="range" id="tts-fx-ringHz" min="30" max="600" step="5"><span id="tts-fx-ringHz-val"></span></div>
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span class="settings-hint" style="margin:0;">拖动即时生效，下次播放 / 试听可听到</span>
-                <button class="settings-save-btn" id="tts-fx-reset" type="button" style="padding:3px 10px;font-size:12px;">恢复默认</button>
-              </div>
-            </div>
 
             <div id="tts-creds-doubao" style="display:none;">
               <div class="settings-row">
@@ -962,36 +946,32 @@ const createSettingsModal = () => `
 
         <!-- ── MCP Client tab ── -->
         <div class="settings-tab" data-tab="mcp">
-          <div class="settings-section">
-            <div class="settings-section-label">MCP Server 管理 <span class="llm-slot-hint">· 已启用的 Server 会自动接入 Agent</span></div>
-            <p class="settings-hint">添加一个 MCP Server 后点下方「应用配置并连接」即可生效；每个 Server 可单独启用或关闭。命令行 / 环境变量等高级字段可在「高级 · 原始 JSON」中编辑。</p>
-            <div id="mcp-cards" class="mcp-cards"><div class="mcp-card-empty">正在加载…</div></div>
-            <div class="mcp-add-row">
-              <select class="settings-select" id="mcp-template-select">
-                <option value="custom">自定义 Server…</option>
-                <option value="computer">键鼠控制电脑（内置能力提示）</option>
-                <option value="filesystem">Filesystem 文件系统（官方）</option>
-                <option value="sequential">Sequential Thinking 顺序思考</option>
-                <option value="fetch">Fetch 网页抓取（官方）</option>
-                <option value="mihome">米家智能家居桥接</option>
-              </select>
-              <button class="settings-row-action" id="mcp-add-btn" type="button">+ 添加</button>
+          <div class="settings-section conn">
+            <div class="conn-head">
+              <div class="settings-section-label">MCP Server</div>
+              <div class="conn-head-actions">
+                <input class="conn-search" id="mcp-search" type="search" placeholder="搜索 Server…" autocomplete="off" spellcheck="false" aria-label="搜索 MCP Server">
+                <div class="conn-add">
+                  <button class="conn-add-btn" id="mcp-add-btn" type="button" aria-haspopup="true" aria-expanded="false">＋ 添加</button>
+                  <div class="conn-menu" id="mcp-template-menu" hidden></div>
+                </div>
+              </div>
+            </div>
+            <p class="settings-hint">左边选 Server，右边改参数；改完点下方「应用配置并连接」生效。已启用的 Server 会自动接入 Agent。</p>
+            <div class="conn-split">
+              <div class="conn-list" id="mcp-cards" role="listbox" aria-label="MCP Server"><div class="conn-empty">正在加载…</div></div>
+              <div class="conn-detail" id="mcp-detail"></div>
+            </div>
+            <div class="conn-foot">
+              <button class="settings-save-btn" id="settings-save-mcp" type="button">应用配置并连接</button>
+              <span class="conn-dirty" id="mcp-dirty" hidden>有未保存的更改</span>
+              <span class="settings-feedback" id="settings-mcp-feedback"></span>
             </div>
           </div>
 
-          <div class="settings-section settings-section-action">
-            <button class="settings-save-btn" id="settings-save-mcp" type="button">应用配置并连接</button>
-            <span class="settings-feedback" id="settings-mcp-feedback"></span>
-          </div>
-
-          <div class="settings-section">
-            <div class="settings-section-label">连接状态</div>
-            <pre id="mcp-status" style="margin:0;white-space:pre-wrap;word-break:break-word;color:var(--ink2);font:12px/1.65 'JetBrains Mono',ui-monospace,monospace;">尚未加载</pre>
-          </div>
-
           <details class="settings-advanced-details" id="mcp-json-details">
-            <summary>高级 · 编辑原始 JSON（与上方卡片双向同步）</summary>
-            <p class="settings-hint">command 会直接启动本地程序，请只配置你信任的 Server。环境变量会加密保存在本机；已保存的值显示为 [configured]。</p>
+            <summary>高级 · 原始 JSON 与连接状态</summary>
+            <p class="settings-hint">command 会直接启动本地程序，请只配置你信任的 Server。环境变量会加密保存在本机；已保存的值显示为 [configured]。这里改 JSON 与上方表单双向同步。</p>
             <textarea
               class="settings-input"
               id="mcp-servers-json"
@@ -1012,6 +992,8 @@ const createSettingsModal = () => `
     "timeoutMs": 60000
   }
 ]'></textarea>
+            <div class="settings-section-label" style="margin-top:14px;">连接状态</div>
+            <pre id="mcp-status" class="conn-status">尚未加载</pre>
           </details>
 
           <details class="settings-advanced-details">
@@ -1276,7 +1258,7 @@ const createSettingsModal = () => `
             <div class="settings-config-row">
               <span class="settings-config-type" style="white-space:nowrap;min-width:72px;flex:0 0 auto;">正式版本</span>
               <span class="settings-config-info about-version-row">
-                <span class="about-version-num" id="settings-current-version">1.0.00</span>
+                <span class="about-version-num" id="settings-current-version">1.0.1</span>
                 <button class="about-update-pill" id="settings-check-update-btn" type="button">检查更新</button>
                 <button class="about-update-pill primary hidden" id="settings-download-update-btn" type="button">前往下载</button>
                 <button class="about-update-pill hidden" id="settings-ignore-update-btn" type="button">忽略</button>

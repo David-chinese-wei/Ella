@@ -436,14 +436,8 @@ body.lg-off .cognition-surface {
 }
 
 /* ---------------------------------------------------------------------------
- * 12. MCP Server 可视化卡片列表
+ * 12. 空状态占位（米家设备列表等复用）
  * ------------------------------------------------------------------------- */
-.mcp-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 10px 0 12px;
-}
 .mcp-card-empty {
   padding: 18px;
   text-align: center;
@@ -452,114 +446,6 @@ body.lg-off .cognition-surface {
   border: 1px dashed var(--line-strong);
   border-radius: 14px;
 }
-.mcp-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: var(--r-lg, 16px);
-  background: var(--panel, rgba(255,255,255,0.06));
-  border: 1px solid var(--line-strong, rgba(255,255,255,0.12));
-  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-}
-.mcp-card.mcp-disabled { opacity: 0.55; }
-.mcp-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.mcp-card-icon {
-  flex: 0 0 auto;
-  width: 34px; height: 34px;
-  border-radius: 10px;
-  display: grid; place-items: center;
-  font-size: 16px;
-  background: linear-gradient(135deg, rgba(123,47,247,0.35), rgba(241,7,163,0.28));
-  color: #fff;
-}
-.mcp-card-title {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.mcp-card-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mcp-card-sub {
-  font-size: 11px;
-  color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mcp-card-status {
-  flex: 0 0 auto;
-  font-size: 10px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(86,214,178,0.14);
-  color: #2fa888;
-}
-.mcp-card-status.err { background: rgba(255,90,90,0.14); color: #d05050; }
-.mcp-card-status.off { background: rgba(150,150,150,0.16); color: var(--dim); }
-/* 开关 */
-.mcp-switch {
-  flex: 0 0 auto;
-  position: relative;
-  width: 40px; height: 22px;
-  border-radius: 11px;
-  background: var(--line-strong, rgba(150,150,150,0.4));
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s ease;
-}
-.mcp-switch::after {
-  content: "";
-  position: absolute;
-  top: 3px; left: 3px;
-  width: 16px; height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-  transition: transform 0.2s ease;
-}
-.mcp-switch.on { background: linear-gradient(135deg, #7b2ff7, #f107a3); }
-.mcp-switch.on::after { transform: translateX(18px); }
-.mcp-card-body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  font: 11px/1.6 'JetBrains Mono', ui-monospace, monospace;
-  color: var(--ink2);
-}
-.mcp-card-body span { word-break: break-all; }
-.mcp-card-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-.mcp-card-actions button {
-  font-size: 11px;
-  padding: 4px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink2);
-  cursor: pointer;
-}
-.mcp-card-actions button:hover { background: var(--line-strong); color: var(--ink); }
-.mcp-card-actions .mcp-del:hover { color: #d05050; border-color: rgba(208,80,80,0.5); }
-.mcp-add-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.mcp-add-row .settings-select { flex: 1 1 auto; }
-.mcp-add-row button { flex: 0 0 auto; }
 
 /* ---------------------------------------------------------------------------
  * 13. 米家智能家居卡片

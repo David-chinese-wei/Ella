@@ -2,9 +2,23 @@ import { execSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import { getConfig } from '../db.js'
 
 const IS_WIN   = process.platform === 'win32'
 const IS_MAC   = process.platform === 'darwin'
+
+// ── 本地模型（Ollama）开关 ──────────────────────────────────────────────────
+// 默认关闭：不在启动时探测/拉起 Ollama（Windows 的 ollama CLI 会在未运行时
+// 自动启动 Ollama 桌面端，常驻 2GB+ 内存）。只有用户在设置里显式开启后才会调用。
+export const LOCAL_MODELS_CONFIG_KEY = 'local_models_enabled'
+
+export function isLocalModelsEnabled() {
+  try { return getConfig(LOCAL_MODELS_CONFIG_KEY) === 'true' } catch { return false }
+}
+
+export function isOllamaInstalled() {
+  return Boolean(findInPath('ollama'))
+}
 
 // ── WSL 工具（仅 Windows）──────────────────────────────────────────────────
 
@@ -221,8 +235,11 @@ function probeHermes() {
     }
   }
 
-  // 检测 Ollama（Hermes 常跑在 Ollama 上，Windows 原生）
-  const ollamaPath = findInPath('ollama')
+  // 检测 Ollama（Hermes 常跑在 Ollama 上，Windows 原生）。
+  // ⚠️ 仅在用户开启「本地模型」后才探测：未运行时执行 `ollama list` 会悄悄拉起
+  // Ollama 桌面端并常驻数 GB 内存；关闭时完全跳过，未安装也不会报错。
+  const localModelsEnabled = isLocalModelsEnabled()
+  const ollamaPath = localModelsEnabled ? findInPath('ollama') : null
   if (ollamaPath) {
     const models = tryExec('ollama list') || ''
     const hermesMatch = models.match(/(hermes[\w.:/-]*)/i)
@@ -256,8 +273,8 @@ function probeHermes() {
         }
       }
 
-      // 2. WSL 内跑了 Ollama + Hermes 模型
-      const ollamaInWSL = findInWSL(distro, 'ollama')
+      // 2. WSL 内跑了 Ollama + Hermes 模型（同样仅在开启本地模型后探测）
+      const ollamaInWSL = localModelsEnabled ? findInWSL(distro, 'ollama') : null
       if (ollamaInWSL) {
         const models = wslExec(distro, 'ollama list 2>/dev/null') || ''
         const hermesMatch = models.match(/(hermes[\w.:/-]*)/i)

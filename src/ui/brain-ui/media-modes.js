@@ -540,12 +540,152 @@ export function initMediaModes() {
   let systemTrackActive = false;
   const SYSTEM_POLL_MS = 2500;
 
-  function renderSystemTrack(title, artist) {
+  // 系统会话的进度外推 + 歌词同步状态
+  let sysPosBase = 0;          // 最近一次轮询拿到的播放位置（秒）
+  let sysPosStamp = 0;         // 该位置的采样时刻（Date.now()）
+  let sysDuration = 0;
+  let sysLyrics = [];          // [{ time: 秒|null, text }]
+  let sysLyricIdx = -1;
+  let sysMetaKey = "";         // 当前曲目 key，用于避免重复请求 meta
+  let sysMetaLoading = false;
+  let sysLyricTicker = 0;
+
+  function sysCurrentPos() {
+    if (!systemTrackActive) return 0;
+    const elapsed = musicPlaying ? Math.max(0, Date.now() - sysPosStamp) / 1000 : 0;
+    const pos = sysPosBase + elapsed;
+    return sysDuration > 0 ? Math.min(pos, sysDuration) : pos;
+  }
+
+  function renderSystemLyrics() {
+    if (!musicLyricsScroll) return;
+    if (!sysLyrics.length) {
+      musicLyricsScroll.innerHTML = "";
+      if (musicNoLyrics) musicNoLyrics.hidden = false;
+      return;
+    }
+    musicLyricsScroll.innerHTML = sysLyrics
+      .map((l, i) => `<div class="lrc-line" data-idx="${i}">${l.text}</div>`)
+      .join("");
+    if (musicNoLyrics) musicNoLyrics.hidden = true;
+    sysLyricIdx = -1;
+  }
+
+  function setSystemLyric(idx) {
+    if (idx === sysLyricIdx) return;
+    sysLyricIdx = idx;
+    const lines = musicLyricsScroll ? musicLyricsScroll.querySelectorAll(".lrc-line") : [];
+    lines.forEach((el, i) => el.classList.toggle("active", i === idx));
+    const metaLyric = document.getElementById("music-meta-lyric");
+    if (metaLyric) metaLyric.textContent = idx >= 0 ? (sysLyrics[idx]?.text || "") : "";
+    const activeLine = lines[idx];
+    if (activeLine) {
+      const pane = document.getElementById("music-lyrics-pane");
+      if (pane) pane.scrollTo({ top: activeLine.offsetTop - pane.clientHeight / 2 + activeLine.clientHeight / 2, behavior: "smooth" });
+    }
+  }
+
+  function syncSystemProgress() {
+    if (!systemTrackActive) return;
+    const pos = sysCurrentPos();
+    if (musicTimeCur) musicTimeCur.textContent = fmtTime(pos);
+    if (sysDuration > 0) {
+      if (musicTimeTotal) musicTimeTotal.textContent = fmtTime(sysDuration);
+      if (musicSeek) {
+        if (!isSeeking) musicSeek.value = String(pos);
+        if (Number(musicSeek.max) !== Math.round(sysDuration)) musicSeek.max = String(Math.round(sysDuration));
+      }
+    }
+    if (sysLyrics.length) {
+      const synced = sysLyrics[0] && Number.isFinite(sysLyrics[0].time);
+      if (synced) {
+        let active = -1;
+        for (let i = 0; i < sysLyrics.length; i++) {
+          if (sysLyrics[i].time <= pos + 0.25) active = i;
+          else break;
+        }
+        setSystemLyric(active);
+      }
+    }
+  }
+
+  function startSysLyricTicker() {
+    if (sysLyricTicker) return;
+    sysLyricTicker = setInterval(syncSystemProgress, 200);
+  }
+  function stopSysLyricTicker() {
+    if (sysLyricTicker) { clearInterval(sysLyricTicker); sysLyricTicker = 0; }
+  }
+
+  async function loadSystemMeta(title, artist, album, duration) {
+    const key = `${title}|${artist}|${album}`;
+    if (key === sysMetaKey) return;
+    sysMetaKey = key;
+    sysLyrics = [];
+    sysLyricIdx = -1;
+    renderSystemLyrics();
+    sysMetaLoading = true;
+    try {
+      const q = new URLSearchParams({ title, artist: artist || "", album: album || "" });
+      if (duration > 0) q.set("duration", String(Math.round(duration)));
+      const res = await fetch(`${API}/media/music-meta?${q}`, { cache: "no-store" });
+      const meta = await res.json();
+      if (sysMetaKey !== key) return; // 期间已切歌
+      if (meta?.ok) {
+        if (meta.cover && musicCoverEl) {
+          musicCoverEl.style.background = "";
+          musicCoverEl.style.backgroundImage = `url("${meta.cover}")`;
+          musicCoverEl.style.backgroundSize = "cover";
+          musicCoverEl.style.backgroundPosition = "center";
+        }
+        const synced = meta.syncedLyrics ? parseLrc(meta.syncedLyrics) : [];
+        if (synced.length) {
+          sysLyrics = synced;
+        } else if (meta.plainLyrics) {
+          sysLyrics = String(meta.plainLyrics).split(/\r?\n/).map(t => ({ time: null, text: t.trim() })).filter(l => l.text);
+        } else {
+          sysLyrics = [];
+        }
+        if (meta.instrumental && !sysLyrics.length && musicNoLyrics) musicNoLyrics.textContent = "纯音乐，无歌词";
+        else if (musicNoLyrics) musicNoLyrics.textContent = "— 无歌词 —";
+        renderSystemLyrics();
+        lastTrack = { ...lastTrack, cover: meta.cover || "" };
+        broadcastNowPlaying(musicPlaying);
+      }
+    } catch (_) {
+      // 离线 / 网络失败：保留占位，不影响曲名与进度显示
+    } finally {
+      if (sysMetaKey === key) sysMetaLoading = false;
+    }
+  }
+
+  function renderSystemTrack(status = {}) {
+    const title = String(status.title || "");
+    const artist = String(status.artist || "");
+    const album = String(status.album || "");
     if (musicMetaTitle)  musicMetaTitle.textContent  = title;
     if (musicMetaArtist) musicMetaArtist.textContent = artist;
     if (musicCoverTitle)  musicCoverTitle.textContent  = title.slice(0, 14);
     if (musicCoverArtist) musicCoverArtist.textContent = artist;
-    lastTrack = { title, artist, album: "", cover: "", lrc: "" };
+    lastTrack = { title, artist, album, cover: lastTrack.cover || "", lrc: "" };
+    void loadSystemMeta(title, artist, album, Number(status.duration_seconds) || 0);
+  }
+
+  function clearSystemTrack() {
+    systemTrackActive = false;
+    musicPlaying = false;
+    document.body.classList.remove("music-playing");
+    if (musicPlayBtn) musicPlayBtn.textContent = "▶";
+    stopSysLyricTicker();
+    sysMetaKey = "";
+    sysLyrics = [];
+    sysLyricIdx = -1;
+    sysDuration = 0;
+    renderSystemLyrics();
+    if (musicCoverEl) { musicCoverEl.style.backgroundImage = ""; musicCoverEl.style.background = ""; }
+    const metaLyric = document.getElementById("music-meta-lyric");
+    if (metaLyric) metaLyric.textContent = "";
+    broadcastNowPlaying(false);
   }
 
   async function pollSystemNowPlaying() {
@@ -559,21 +699,26 @@ export function initMediaModes() {
     // 用户明确要求「音乐面板连上本机播放软件」，所以这里以系统会话为准。
     const hasSystemSession = status?.ok && !!status?.title;
     if (hasSystemSession) {
+      const wasActive = systemTrackActive;
       systemTrackActive = true;
       // 暂停本地音频，避免和本机播放器双声道；只暂停一次，不反复触发。
       if (musicAudio && !musicAudio.paused) musicAudio.pause();
       musicPlaying = status?.playback_state === "playing";
       document.body.classList.toggle("music-playing", musicPlaying);
       if (musicPlayBtn) musicPlayBtn.textContent = musicPlaying ? "⏸" : "▶";
-      renderSystemTrack(String(status.title), String(status.artist || ""));
+      sysDuration = Math.max(0, Number(status.duration_seconds) || 0);
+      sysPosBase = Math.max(0, Number(status.position_seconds) || 0);
+      sysPosStamp = Date.now();
+      const trackKey = `${status.title}|${status.artist || ""}|${status.album || ""}`;
+      if (!wasActive || trackKey !== sysMetaKey) {
+        renderSystemTrack(status);
+      }
       broadcastNowPlaying(musicPlaying);
+      syncSystemProgress();
+      startSysLyricTicker();
     } else if (systemTrackActive) {
-      // 系统会话消失/暂停：退出接管，回退到本地曲库状态，不空白卡死。
-      systemTrackActive = false;
-      musicPlaying = false;
-      document.body.classList.remove("music-playing");
-      if (musicPlayBtn) musicPlayBtn.textContent = "▶";
-      broadcastNowPlaying(false);
+      // 系统会话消失：退出接管，回退到本地曲库状态，不空白卡死。
+      clearSystemTrack();
     }
   }
 
@@ -585,6 +730,27 @@ export function initMediaModes() {
 
   function stopSystemPoll() {
     if (systemPollTimer) { clearInterval(systemPollTimer); systemPollTimer = 0; }
+    stopSysLyricTicker();
+  }
+
+  // 音乐面板也可能从「右栏模块管理」（长按右栏 → 添加模块 → 正在播放）被直接显示，
+  // 这条路不经过 showMusic/setMusicPanelVisible。监听 hidden 属性变化，面板一露出来就
+  // 接管本机正在播放的会话，避免只显示空白占位。
+  const musicPanelEl = document.getElementById("music-panel");
+  if (musicPanelEl && typeof MutationObserver !== "undefined") {
+    const panelObserver = new MutationObserver(() => {
+      const visible = !musicPanelEl.hidden;
+      if (visible && !musicActive) {
+        musicActive = true;
+        document.body.classList.add("music-mode");
+        startSystemPoll();
+      } else if (!visible && musicActive) {
+        musicActive = false;
+        document.body.classList.remove("music-mode");
+        stopSystemPoll();
+      }
+    });
+    panelObserver.observe(musicPanelEl, { attributes: true, attributeFilter: ["hidden"] });
   }
 
   // 把面板控制按钮转成 SMTC 命令下发给系统播放器。

@@ -19,6 +19,7 @@ const STATUS_SCRIPT = `
 $OutputEncoding = [System.Text.Encoding]::UTF8
 $sep = [char]31
 $title = ''; $artist = ''; $album = ''; $state = 'unknown'; $app = ''; $err = ''
+$pos = ''; $start = ''; $end = ''; $lastUpdated = ''
 try {
   # 加载 WinRT 投影 + .NET 桥接程序集（PowerShell 5.1 读取 IAsyncOperation 必需）。
   # 三个类型都要显式投影：Manager / Session / MediaProperties，缺一会在按名解析时抛
@@ -77,6 +78,14 @@ try {
     if ([string]::IsNullOrWhiteSpace($state) -or $state -eq 'unknown') {
       try { $state = $chosen.GetPlaybackInfo().PlaybackStatus.ToString().ToLowerInvariant() } catch {}
     }
+    # 时间轴（进度/时长）：供歌词同步使用；部分播放器不提供，失败时留空
+    try {
+      $tl = $chosen.GetTimelineProperties()
+      $pos = [string]$tl.Position.TotalSeconds
+      $start = [string]$tl.StartTime.TotalSeconds
+      $end = [string]$tl.EndTime.TotalSeconds
+      $lastUpdated = [string]$tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+    } catch {}
   }
 } catch {
   $state = 'error'
@@ -87,7 +96,7 @@ try {
 }
 # 若完全没有会话（chosen 为空但无异常），明确标记 no_session 便于区分「读不到」与「没在放」
 if ($state -eq 'unknown' -and [string]::IsNullOrWhiteSpace($title)) { $state = 'no_session' }
-Write-Output ('{0}{1}{2}{1}{3}{1}{4}{1}{5}{1}{6}' -f $state, $sep, $title, $artist, $album, $app, $err)
+Write-Output ('{0}{1}{2}{1}{3}{1}{4}{1}{5}{1}{6}{1}{7}{1}{8}{1}{9}{1}{10}' -f $state, $sep, $title, $artist, $album, $app, $err, $pos, $start, $end, $lastUpdated)
 `
 
 function execFileAsync(command, args, options) {
@@ -105,11 +114,23 @@ function execFileAsync(command, args, options) {
 }
 
 export function parseWindowsMusicStatus(output = '') {
-  const [rawState = '', title = '', artist = '', album = '', app = '', err = ''] = String(output)
+  const [
+    rawState = '', title = '', artist = '', album = '', app = '', err = '',
+    posRaw = '', startRaw = '', endRaw = '', updatedRaw = '',
+  ] = String(output)
     .trim()
     .split(FIELD_SEPARATOR)
   const playbackState = (rawState || '').trim().toLowerCase().replace(/\s+/g, '_') || 'unknown'
   const cleanTitle = (title || '').trim()
+  const num = (v) => {
+    const n = Number(String(v || '').trim())
+    return Number.isFinite(n) ? n : null
+  }
+  const position = num(posRaw)
+  const startTime = num(startRaw)
+  const endTime = num(endRaw)
+  const duration = endTime != null ? Math.max(0, endTime - (startTime ?? 0)) : null
+  const timelineUpdatedMs = num(updatedRaw)
   return {
     ok: Boolean(cleanTitle) && playbackState !== 'error',
     detail: (err || '').trim() || null,
@@ -120,8 +141,10 @@ export function parseWindowsMusicStatus(output = '') {
     title: cleanTitle,
     artist: (artist || '').trim(),
     album: (album || '').trim(),
-    duration_seconds: null,
-    position_seconds: null,
+    duration_seconds: duration,
+    position_seconds: position,
+    // 时间轴采样时刻（ms）：前端据此在两轮轮询之间外推播放进度
+    timeline_updated_ms: timelineUpdatedMs,
     volume: null,
   }
 }
