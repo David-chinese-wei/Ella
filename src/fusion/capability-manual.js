@@ -29,7 +29,7 @@ export const CAPABILITY_MANUAL = `## Ella 架构：能力、工具与调度手�
 - 键鼠 computer：computer_control（action: screenshot / click / double_click / right_click / move / type / key / scroll / drag；坐标是屏幕像素，原点左上角）。
   · **直接可用、无需用户先打开「电脑控制」悬浮窗**：用户说「用电脑控制功能 / 帮我操作电脑 / 点某处 / 输入文字 / 看看屏幕」时，立刻调用 computer_control，不要要求用户先点按钮或开窗。悬浮窗只是可视化面板，GUI 可操作时它会自动配合（或独立工作）。
   · 标准步骤：① computer_control(action="screenshot") 拿到当前屏幕截图；② 根据截图像素坐标 click/double_click/right_click/move/drag；③ type 输入文本、key 按组合键（如 "ctrl+c"、"alt+Tab"、"Enter"）、scroll 滚动；④ 每次有副作用的操作后再 screenshot 核验结果。
-  · 如果 OpenSkydive MCP 已连接（工具列表里有 mcp__openskydive__* 的 observe/act），可以优先用它的 observe/act（后台操作不移动真实鼠标、Unicode 直输）；**没连接就直接用 computer_control，不要卡住也不要让用户去装/开 OpenSkydive**。
+  · OpenSkydive 不是 Ella 内置组件（需用户另行安装并在「设置 → 电脑控制」里开启）。只有当设置里已开启 OpenSkydive 且其 MCP 已连接（工具列表出现 mcp__openskydive__* 的 observe/act）时，才可以优先用 observe/act；默认关闭或未连接时直接用 computer_control，不要卡住，也不要让用户去装/开 OpenSkydive。
   · 有破坏性的动作（删除、付款、发送消息等）先向用户确认；其他常规操作直接执行并简短汇报每一步结果。
 
 ### 二·补、MCP 与外部能力

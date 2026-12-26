@@ -13,6 +13,15 @@ import { execComputerControl } from '../../fusion/computer-executor.js'
 import { pushMessage } from '../../inbound-message.js'
 import { hideAllVirtualCursors } from '../../virtual-cursor.js'
 import { jsonResponse, readJsonBody } from '../utils.js'
+import { getConfig } from '../../db.js'
+
+// OpenSkydive 执行器开关（默认关闭）：OpenSkydive 并非 Ella 内置组件，
+// 需要用户另行安装并连接其 MCP 服务；开启后会把多轮截图/决策交给模型，额度消耗更快。
+export const USE_OPENSKYDRIVE_CONFIG_KEY = 'computer_control_use_openskydive'
+
+export function isOpenSkydiveEnabled() {
+  try { return getConfig(USE_OPENSKYDRIVE_CONFIG_KEY) === 'true' } catch { return false }
+}
 
 const PROVIDER_ID = 'openskydive'
 const SERVER_ID_CANDIDATES = ['openskydive', 'OpenSkydive', 'open-skydive']
@@ -190,9 +199,10 @@ export async function handleComputerControlRoutes(req, res, url) {
       .filter(t => t.serverId === serverId)
       .map(t => ({ name: t.remoteName, alias: t.name, description: t.description }))
     const supported = isPlatformSupported()
-    const nativeReady = supported && Boolean(serverStatus.connected)
-    // 没有 OpenSkydive MCP 时统一降级到 Ella 内置键鼠执行器（Windows/macOS/Linux 都可用），
-    // 不再让悬浮窗停在「未连接」。
+    const useOpenSkydive = isOpenSkydiveEnabled()
+    const nativeReady = useOpenSkydive && supported && Boolean(serverStatus?.connected)
+    // 未开启 OpenSkydive 或 OpenSkydive 未连接：统一走 Ella 内置键鼠执行器（全平台可用），
+    // 悬浮窗不再停在「未连接/请安装 OpenSkydive」。
     if (!nativeReady) {
       const probe = await captureBuiltinFrame()
       safeUnlink(probe.file)
@@ -208,6 +218,8 @@ export async function handleComputerControlRoutes(req, res, url) {
         platform: process.platform,
         supported: true,
         mode: 'fallback',
+        useOpenSkydive,
+        openSkydiveConnected: Boolean(serverStatus?.connected),
         linuxReady: probe.ok === true,
       }
       if (!probe.ok) payload.linuxError = probe.error || '内置执行器截图失败'
@@ -226,6 +238,8 @@ export async function handleComputerControlRoutes(req, res, url) {
       platform: process.platform,
       supported,
       mode: 'native',
+      useOpenSkydive,
+      openSkydiveConnected: true,
     }
     jsonResponse(res, 200, payload)
     return true
@@ -240,8 +254,9 @@ export async function handleComputerControlRoutes(req, res, url) {
       app = url.searchParams.get('app') || ''
     }
     const serverId = findServerId()
-    // 没有可用的 OpenSkydive MCP（未安装/未连接）：任何平台都直接走内置键鼠执行器截图。
-    if (!isPlatformSupported() || !getMcpServerStatus(serverId)?.connected) {
+    // 只有用户在「设置 → 电脑控制」开启 OpenSkydive 且其 MCP 已连接时才走 OpenSkydive；
+    // 否则一律使用 Ella 内置键鼠执行器截图。
+    if (!isOpenSkydiveEnabled() || !isPlatformSupported() || !getMcpServerStatus(serverId)?.connected) {
       return await respondWithFallbackFrame(res)
     }
     const controller = new AbortController()

@@ -1,7 +1,7 @@
 {
   "name": "ella",
   "productName": "Ella",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Ella — 由点星科技开发的桌面 AI Agent（开源版，不内置任何 API Key）",
   "type": "module",
   "main": "electron/main.cjs",

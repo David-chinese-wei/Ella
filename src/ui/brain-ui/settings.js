@@ -494,7 +494,9 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
     });
   });
 
-  // ── 电脑控制 tab：状态展示 + 打开悬浮窗 ──
+  // ── 电脑控制 tab：状态展示 + 执行器开关（内置键鼠 / 可选 OpenSkydive）+ 打开悬浮窗 ──
+  const ccOpenSkydiveToggle = document.getElementById("cc-openskydive-toggle");
+  const ccOpenSkydiveFeedback = document.getElementById("cc-openskydive-feedback");
   async function loadComputerControlStatus() {
     const dot = document.getElementById("cc-status-dot");
     const text = document.getElementById("cc-status-text");
@@ -508,25 +510,32 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       const resp = await fetch(`${API}/computer-control/status`);
       const r = await resp.json();
       const mode = r?.mode || (r?.supported ? "native" : "fallback");
-      const connected = r?.status === "connected" || r?.supported === true;
+      const useOpenSkydive = r?.useOpenSkydive === true;
+      if (ccOpenSkydiveToggle) ccOpenSkydiveToggle.checked = useOpenSkydive;
       if (mode === "fallback") {
-        dot.classList.add("fallback");
-        text.textContent = "已降级为键鼠控制";
-        badge.textContent = "降级模式";
-        sub.textContent = "内置键鼠控制可用：看屏幕 + 点击 + 输入";
-      } else if (connected) {
+        dot.classList.add(r?.status === "fallback-error" ? "error" : "fallback");
+        if (useOpenSkydive) {
+          text.textContent = "OpenSkydive 未连接 · 已用内置键鼠";
+          badge.textContent = "内置执行器";
+          sub.textContent = "已开启 OpenSkydive，但未检测到可用的 OpenSkydive MCP 服务；当前自动使用内置键鼠执行器（看屏幕 + 点击 + 输入）";
+        } else {
+          text.textContent = "内置键鼠已就绪";
+          badge.textContent = "内置执行器";
+          sub.textContent = "看屏幕 + 点击 + 输入 · 本地直接执行，不额外消耗模型额度";
+        }
+      } else if (mode === "native" && (r?.status === "connected" || r?.supported === true)) {
         dot.classList.add("connected");
         text.textContent = "OpenSkydive 已就绪";
         badge.textContent = "原生模式";
-        sub.textContent = `已连接 · ${r?.toolCount || 0} 个工具可用（observe / act）`;
+        sub.textContent = `已连接 · ${r?.toolCount || 0} 个工具可用（observe / act）· 注意：会加快额度消耗`;
       } else {
         dot.classList.add("error");
         text.textContent = "未连接";
-        badge.textContent = mode === "native" ? "原生模式" : "—";
-        sub.textContent = "请在系统安装 OpenSkydive 并授权后重试";
+        badge.textContent = mode === "native" ? "原生模式" : "内置执行器";
+        sub.textContent = "请检查执行器配置后重试";
       }
       if (platformHint) {
-        platformHint.textContent = `当前平台：${r?.platform || "未知"}。Windows 11 / macOS 走 OpenSkydive 原生执行器（需在系统安装 OpenSkydive 并授权辅助功能 / 屏幕录制）；Linux 自动降级为内置键鼠控制（看屏幕 + 点击 + 输入）。`;
+        platformHint.textContent = `当前平台：${r?.platform || "未知"}。默认使用 Ella 内置键鼠执行器（Windows / macOS / Linux 均可直接看屏幕、点击、输入，本地执行不额外消耗模型额度）；如另行安装并连接了 OpenSkydive MCP，可在上方开启原生执行器（会增加额度消耗）。`;
       }
     } catch (e) {
       dot.classList.add("error");
@@ -535,6 +544,38 @@ function initTTSSettings({ createAutosave, feedback } = {}) {
       sub.textContent = String(e?.message || e || "请稍后重试");
     }
   }
+  ccOpenSkydiveToggle?.addEventListener("change", async () => {
+    const want = ccOpenSkydiveToggle.checked;
+    ccOpenSkydiveToggle.disabled = true;
+    if (ccOpenSkydiveFeedback) {
+      ccOpenSkydiveFeedback.textContent = "正在保存…";
+      ccOpenSkydiveFeedback.style.color = "";
+    }
+    try {
+      const res = await fetch(`${API}/settings/computer-control`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useOpenSkydive: want }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "保存失败");
+      if (ccOpenSkydiveFeedback) {
+        ccOpenSkydiveFeedback.textContent = want
+          ? "已开启：OpenSkydive 未连接/不可用时仍自动使用内置键鼠；开启 OpenSkydive 会明显加快额度消耗"
+          : "已关闭：使用 Ella 内置键鼠执行器（本地直接执行，不额外消耗模型额度）";
+        ccOpenSkydiveFeedback.style.color = want ? "var(--warm, #e0a64d)" : "var(--ok, #4caf50)";
+      }
+      await loadComputerControlStatus();
+    } catch (err) {
+      ccOpenSkydiveToggle.checked = !want;
+      if (ccOpenSkydiveFeedback) {
+        ccOpenSkydiveFeedback.textContent = err?.message || "保存失败";
+        ccOpenSkydiveFeedback.style.color = "var(--err, #e55)";
+      }
+    } finally {
+      ccOpenSkydiveToggle.disabled = false;
+    }
+  });
   document.getElementById("cc-open-btn")?.addEventListener("click", () => {
     if (window.ella?.openComputerControl) window.ella.openComputerControl();
   });

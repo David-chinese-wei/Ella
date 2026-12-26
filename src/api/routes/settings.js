@@ -45,6 +45,7 @@ import { getPersona, normalizePersonaId, personaConfig, PERSONAS } from '../../f
 import { bundledKeysStatus } from '../../fusion/keys.js'
 import { isLocalModelsEnabled, isOllamaInstalled, LOCAL_MODELS_CONFIG_KEY } from '../../agents/detector.js'
 import { collectAgents } from '../../agents/registry.js'
+import { isOpenSkydiveEnabled, USE_OPENSKYDRIVE_CONFIG_KEY } from './computer-control.js'
 import { getMapServiceSettings, setMapServiceSettings } from '../../map-service.js'
 import QRCode from 'qrcode'
 import { getMcpServersConfig, setMcpServersConfig } from '../../mcp/config.js'
@@ -143,7 +144,24 @@ export async function handleSettingsRoutes(req, res, url, { requireLocalOrToken,
         enabled: isLocalModelsEnabled(),
         ollamaInstalled: isOllamaInstalled(),
       },
+      // 电脑控制：是否启用可选的 OpenSkydive 原生执行器（默认关闭，需另行安装 OpenSkydive）
+      computerControl: {
+        useOpenSkydive: isOpenSkydiveEnabled(),
+      },
     })
+    return true
+  }
+
+  // 电脑控制：OpenSkydive 原生执行器开关（默认关闭；开启会明显加快额度/Token 消耗）
+  if (req.method === 'POST' && url.pathname === '/settings/computer-control') {
+    try {
+      const body = await readJsonBody(req)
+      const useOpenSkydive = body?.useOpenSkydive === true
+      setConfig(USE_OPENSKYDRIVE_CONFIG_KEY, useOpenSkydive ? 'true' : 'false')
+      jsonResponse(res, 200, { ok: true, computerControl: { useOpenSkydive } })
+    } catch (err) {
+      jsonResponse(res, err.statusCode === 413 ? 413 : 400, { ok: false, error: err.message })
+    }
     return true
   }
 

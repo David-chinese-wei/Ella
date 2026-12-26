@@ -2606,10 +2606,6 @@ app.whenReady().then(async () => {
     )
     emitStartupProgress({ id: 'port', status: 'done', detail: `本地端口 ${backendPort} 已准备` })
 
-    // 电脑控制：确保 OpenSkydive 服务在跑（失败只记日志，不阻塞启动）
-    ensureOpenSkydiveService().then((ok) => {
-      console.log(ok ? '[openskydive] 服务就绪' : '[openskydive] 服务未就绪，悬浮窗将显示未连接')
-    }).catch(() => {})
     // 覆盖层获得焦点时也能收到键盘事件：全局监听双击 Esc 紧急停止
     registerEmergencyEsc()
 
@@ -2620,6 +2616,17 @@ app.whenReady().then(async () => {
     emitStartupProgress({ id: 'api', status: 'running', detail: '等待 activation-status', message: '正在确认本地 API 就绪' })
     await waitForBackend(backendPort)
     emitStartupProgress({ id: 'api', status: 'done', detail: `本地 API 已监听 ${backendPort}`, message: '本地 API 已启动' })
+    // 电脑控制：只有用户在「设置 → 电脑控制」开启了 OpenSkydive 原生执行器才尝试拉起它；
+    // 默认关闭，直接使用 Ella 内置键鼠执行器（不额外占资源、不额外消耗模型额度）。
+    callBackend('/settings', null, { timeoutMs: 8000 }).then((settings) => {
+      if (settings && settings.computerControl && settings.computerControl.useOpenSkydive === true) {
+        return ensureOpenSkydiveService().then((ok) => {
+          console.log(ok ? '[openskydive] 服务就绪' : '[openskydive] 服务未就绪（可在设置中关闭 OpenSkydive，改用内置键鼠执行器）')
+        })
+      }
+      console.log('[openskydive] 未开启（默认使用内置键鼠执行器）')
+      return null
+    }).catch(() => {})
   } catch (err) {
     console.error(`[main] Backend startup failed on port ${backendPort || 'unknown'}`, err?.stack || err?.message || err)
     emitStartupProgress({ id: 'core', status: 'error', error: true, message: `启动失败: ${err.message}` })
