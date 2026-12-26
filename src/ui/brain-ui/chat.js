@@ -1720,9 +1720,9 @@ export function initChat({
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
   }
 
-  // ── 思考过程折叠区（.msg-thinking）────────────────────────────────
+  // ── 思考过程区（.msg-thinking）────────────────────────────────────
   // 与正文气泡（liveEl）严格分离：独立的 .msg 块，位于正文气泡之前。
-  // 默认折叠；流式追加只更新内容区文本，不会抢滚动、不打断正文气泡。
+  // 正常 Agent 对话流：思考过程默认展开、流式追加时实时可见，点标题可手动折叠。
   function startNewChatRound() {
     finalizeThinking();
     currentToolGroup = null;
@@ -1732,15 +1732,15 @@ export function initChat({
   function ensureThinkingCard() {
     if (currentThinking && currentThinking.el.parentElement === chatMessages) return currentThinking;
     const el = document.createElement("div");
-    el.className = "msg-thinking collapsed";
+    el.className = "msg-thinking expanded";
     const head = document.createElement("div");
     head.className = "msg-thinking-head";
     head.setAttribute("role", "button");
     head.tabIndex = 0;
-    head.setAttribute("aria-expanded", "false");
+    head.setAttribute("aria-expanded", "true");
     const chevron = document.createElement("span");
     chevron.className = "msg-thinking-chevron";
-    chevron.textContent = "▸";  // 默认折叠：右箭头表示可展开
+    chevron.textContent = "▾";  // 默认展开：思考过程直接可见，点击可折叠
     const title = document.createElement("span");
     title.className = "msg-thinking-title";
     title.setAttribute("data-i18n-ignore", "");
@@ -1775,9 +1775,9 @@ export function initChat({
   function thinkingLabels() {
     const zh = isChineseUi();
     return {
-      title: zh ? "深度思考" : "Thinking",
-      done: zh ? "深度思考（已完成）" : "Thinking (done)",
-      elapsed: (n) => (zh ? `深度思考（已用 ${n} 秒）` : `Thinking (${n}s)`),
+      title: zh ? "思考过程" : "Thinking",
+      done: zh ? "思考过程（已完成）" : "Thinking (done)",
+      elapsed: (n) => (zh ? `思考过程 · 已用 ${n} 秒` : `Thinking (${n}s)`),
     };
   }
 
@@ -1807,7 +1807,7 @@ export function initChat({
     state.text += chunk;
     renderThinkingBody(state);
     setThinkingTitle(state);
-    // 保持折叠：不主动展开，不抢滚动（仅在原本贴底时跟随）
+    // 思考过程保持展开、内容区跟随最新一行（仅在聊天列表原本贴底时跟随滚动）
     scrollChatToBottomIfFollowing(shouldScrollToBottom);
     return state.el;
   }
@@ -1819,6 +1819,10 @@ export function initChat({
       state.renderTimer = null;
       if (currentThinking === state && state.el.parentElement === chatMessages) {
         state.body.textContent = state.text.slice(-60000);
+        // 展开状态下的思考框自动滚到最新内容
+        if (!state.el.classList.contains("collapsed")) {
+          state.body.scrollTop = state.body.scrollHeight;
+        }
       }
     }, 120);
   }
@@ -2185,16 +2189,17 @@ export function initChat({
       // 工具调用之间出现的思考内容归到当前轮的主思考区
       if (currentThinking && currentThinking.el.parentElement === chatMessages) finalizeThinking();
       const group = document.createElement("div");
-      group.className = "msg-tool-group collapsed";
+      // 正常 Agent 对话流：工具步骤默认展开可见（名称/参数/状态一目了然），点标题可折叠
+      group.className = "msg-tool-group expanded";
       group.dataset.category = category;
       const head = document.createElement("div");
       head.className = "msg-tool-group-head";
       head.setAttribute("role", "button");
       head.tabIndex = 0;
-      head.setAttribute("aria-expanded", "false");
+      head.setAttribute("aria-expanded", "true");
       const chevron = document.createElement("span");
       chevron.className = "msg-tool-chevron";
-      chevron.textContent = "▸";  // 默认折叠：右箭头表示可展开
+      chevron.textContent = "▾";
       const title = document.createElement("span");
       title.className = "msg-tool-group-title";
       title.setAttribute("data-i18n-ignore", "");
